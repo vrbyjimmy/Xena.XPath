@@ -435,6 +435,34 @@ public sealed class XdmStreamReaderTest
         Assert.IsNotNull(line);
         Assert.IsFalse(reader.IsIncomplete(line));
         Assert.IsTrue(reader.IsIncomplete(reader.Document.GetChildAtIndex(0)));
+
+        // A node of a subtree dropped before marks no node of the document
+        var invoice = line.Parent!;
+        reader.Drop(line);
+        Assert.IsNull(line.Parent);
+        Assert.IsFalse(reader.IsIncomplete(invoice));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public void TestManyKeptIncompleteNodes()
+    {
+        // Every order is kept and loses its lines: each drop costs the same, whatever was dropped before
+        const int Count = 200_000;
+        var xml = new StringBuilder("<r>");
+        for (var i = 0; i < Count; ++i)
+            xml.Append("<order><lines><l/></lines></order>");
+        xml.Append("</r>");
+        using var reader = Open(xml.ToString());
+        XdmStreamReader.Event e;
+        while ((e = reader.Next()) != XdmStreamReader.Event.End)
+            if (e == XdmStreamReader.Event.Exit && reader.Node.Name!.LocalName == "lines")
+                reader.Drop(reader.Node);
+
+        var root = reader.Document.GetChildAtIndex(0);
+        Assert.AreEqual(Count, root.ChildCount);
+        Assert.IsTrue(reader.IsIncomplete(root.GetChildAtIndex(Count - 1)));
+        Assert.IsFalse(reader.IsIncomplete(root));
     }
 
     [TestMethod]

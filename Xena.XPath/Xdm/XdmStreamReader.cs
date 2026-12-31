@@ -69,8 +69,6 @@ public sealed class XdmStreamReader : IDisposable
     private bool positioned;
     private DtdAttributeTypes dtd = DtdAttributeTypes.Parse(null);
 
-    // The nodes Drop took children from; bounded by the live spine
-    private readonly HashSet<IXdmNode> incomplete = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether a node was dropped.</summary>
     private bool dropped;
@@ -674,15 +672,9 @@ public sealed class XdmStreamReader : IDisposable
 
         if (parent.DetachNumbered((XdmNode)node))
         {
+            // A mark on the node itself: it goes with a subtree that is dropped later
             this.dropped = true;
-            this.incomplete.Add(parent);
-            // The incomplete nodes of the detached subtree go with it, else the set keeps it reachable
-            if (this.incomplete.Count > 1)
-            {
-                var start = node.Order;
-                var end = node.Kind == XdmNodeKind.Element ? node.EndOrder : start;
-                this.incomplete.RemoveWhere(n => n.Order >= start && n.Order <= end);
-            }
+            parent.LostChildren = true;
         }
     }
 
@@ -729,7 +721,7 @@ public sealed class XdmStreamReader : IDisposable
     /// <summary>Gets whether children of a node were dropped.</summary>
     /// <param name="node">The node, may be <c>null</c>.</param>
     /// <returns>Whether it lost children by <see cref="Drop"/>.</returns>
-    public bool IsIncomplete(IXdmNode? node) => node != null && this.incomplete.Contains(node);
+    public bool IsIncomplete(IXdmNode? node) => node is XdmParentNode { LostChildren: true } parent && ReferenceEquals(parent.Root, this.document);
 
     /// <summary>Reads the rest of the document and gives the complete tree, which no longer counts as streamed.</summary>
     /// <returns>The document node.</returns>

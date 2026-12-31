@@ -10,6 +10,9 @@ public abstract class XdmParentNode : XdmNode
     private int childCount;
     private int endOrder;
 
+    /// <summary>Whether XdmStreamReader.Drop took children from this node.</summary>
+    internal bool LostChildren { get; set; }
+
     /// <inheritdoc/>
     public sealed override int EndOrder => this.endOrder;
 
