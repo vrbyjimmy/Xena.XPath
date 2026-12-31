@@ -993,7 +993,7 @@ break;
     {
         if (!IsNonPositional(predicate))
             return false;
-        PostureSweep ps = ExprImpl(predicate, Posture.Striding, env);
+        PostureSweep ps = ExprImpl(predicate, Posture.Striding, env.AsInHigherOrder);
         return ps.Sweep == Sweep.Motionless && ps.Posture != Posture.Roaming;
     }
 
@@ -1171,6 +1171,8 @@ break;
             predCtx.SetContextPosture(posture);
             predCtx.SetContextDocument(false);
             predCtx.SetContextChildless(IsStepChildless(axis, test));
+            // A predicate runs once per node of the step: a higher-order operand
+            predCtx.SetInHigherOrder(true);
             foreach (var predicate in step.Predicates)
             {
                 PostureSweep ps = ExprImpl(predicate, posture, predCtx);
@@ -1192,6 +1194,8 @@ break;
     /// <summary>Section 19.8.8.10 for a filter expression.</summary>
     private static PostureSweep ApplyPredicates(PostureSweep @base, List<IExpr> predicates, StreamContext env)
     {
+        // A predicate runs once per item of the base: a higher-order operand
+        env = env.AsInHigherOrder;
         Posture posture = @base.Posture;
         foreach (var predicate in predicates)
         {

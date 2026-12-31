@@ -98,6 +98,10 @@ public sealed class XPathStreamabilityAnalyzerTest
         XPathStreamabilityAnalyzer analyzer = new XPathStreamabilityAnalyzer().AddStreamedVariable(new XdmQName("ctx"));
         AssertResult(analyzer.Analyze("$ctx/@id", sc), StreamabilityVerdict.Motionless, null, null);
         AssertResult(analyzer.Analyze("$ctx/cbc:ID", sc), StreamabilityVerdict.Consuming, StreamabilityConstruct.AxisStep, "child::cbc:ID");
+        // A predicate runs once per node: no streamed variable inside it
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("cbc:ID[exists($ctx)]", sc).Verdict);
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("(cbc:ID)[$ctx/@id = 'a']", sc).Verdict);
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("$ctx/cbc:ID[$ctx/@id = @ref]", sc).Verdict);
         // Not declared as streamed: grounded
         AssertResult(new XPathStreamabilityAnalyzer().Analyze("$ctx/cbc:ID", sc), StreamabilityVerdict.Motionless, null, null);
     }
