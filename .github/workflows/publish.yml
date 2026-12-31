@@ -1,6 +1,7 @@
 # Publishes the NuGet package to nuget.org when a version tag (v1.2.3) is pushed.
 # Sign-in uses nuget.org trusted publishing: no API key is stored in the repository.
 # The tag must match the <Version> of the package; build and tests must pass first.
+# After the push, a GitHub release of the tag is made, with the packages attached.
 name: Publish
 
 on:
@@ -18,7 +19,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write  # creates the GitHub release
       id-token: write  # lets nuget.org verify this workflow (trusted publishing)
     steps:
       - uses: actions/checkout@v5
@@ -75,3 +76,13 @@ jobs:
           --api-key "$NUGET_API_KEY"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME already exists."
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          fi
