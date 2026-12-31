@@ -237,6 +237,9 @@ public sealed class XPathStreamability
             return false;
         if (FocusFuncs.Contains(nameText))
             return true;
+        // Short forms on the context item that the call rules handle themselves
+        if (arity == 0 && nameText is "fn:root" or "fn:normalize-space")
+            return true;
         ContextDefault? @default = ContextDefaults.GetValueOrDefault(nameText);
         return @default != null && @default.Arity == arity;
     }

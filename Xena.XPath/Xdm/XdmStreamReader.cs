@@ -370,6 +370,12 @@ public sealed class XdmStreamReader : IDisposable
             throw new XdmStreamUnsupportedException("The DTD declares the external parsed entity '" + this.dtd.ExternalParsedEntities[0] + "'");
         }
 
+        // The full parse reads its declarations, which this reader can not
+        if (this.readsExternalEntities && this.dtd.ExternalParameterEntities.Count > 0)
+        {
+            throw new XdmStreamUnsupportedException("The DTD declares the external parameter entity '" + this.dtd.ExternalParameterEntities[0] + "'");
+        }
+
         foreach (var entity in this.dtd.UnparsedEntities)
         {
             this.document.AddUnparsedEntity(entity.Name, entity.SystemId, entity.PublicId);

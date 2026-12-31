@@ -265,6 +265,10 @@ public sealed class XdmStreamReaderTest
         Assert.ThrowsExactly<XdmStreamUnsupportedException>(() => XdmStreamReader.OpenText("<?xml version='1.1'?><a/>"));
         AssertUnsupported("<!DOCTYPE a [<!ENTITY e SYSTEM 'e.xml'>]><a>&e;</a>");
         AssertUnsupported("<!DOCTYPE a SYSTEM 'a.dtd'><a/>", true);
+        // An external parameter entity likewise, where the full parse reads it
+        var parameterEntity = "<!DOCTYPE a [<!ENTITY % ext SYSTEM 'defs.dtd'> %ext;]><a/>";
+        AssertUnsupported(parameterEntity, true);
+        Assert.AreEqual(1, StreamAll(parameterEntity).ChildCount);
 
         // Without external entities, the external subset is not read anyway
         Assert.AreEqual(1, StreamAll("<!DOCTYPE a SYSTEM 'a.dtd'><a/>").ChildCount);

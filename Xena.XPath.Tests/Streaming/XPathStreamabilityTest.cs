@@ -328,7 +328,7 @@ public sealed class XPathStreamabilityTest
                     // Section 19.8.8.16
                     "function($x) { $x + 1 }", Gm,
                     // Section 19.8.8.15
-                    "name#0", Rf, "upper-case#1", Gm, "position#0", Rf,
+                    "name#0", Rf, "upper-case#1", Gm, "position#0", Rf, "root#0", Rf, "normalize-space#0", Rf, "root#1", Gm, "normalize-space#1", Gm,
                     // SquareArrayConstructor [N, N]
                     "[1, 'x']", Gm, "[@a]", Rf, "array{@a}", Rf, "array{}", Gm,
                     // Sections 19.8.8.17 / 19.8.4.24: key absorption, value navigation
