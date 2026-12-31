@@ -1,4 +1,4 @@
-﻿// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
+// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
 using System.Globalization;
 using System.Text;
 using Xena.XPath;
@@ -263,7 +263,7 @@ public sealed class FnStringPropertyTest
     }
 
     /// <summary>
-    /// A string of a million code points translated with a map of all of them takes the sum of
+    /// A string of a million code points (no surrogates) translated with a map of 30,000 of them takes the sum of
     /// the lengths, not their product (it took minutes when the map was searched per code point).
     /// </summary>
     [TestMethod]
@@ -271,15 +271,15 @@ public sealed class FnStringPropertyTest
     {
         var sb = new StringBuilder();
         var tb = new StringBuilder();
-        for (var cp = 0x4E00; cp < 0x4E00 + 40000; ++cp)
+        for (var cp = 0x4E00; cp < 0x4E00 + 30000; ++cp)
         {
             sb.Append((char)cp);
             tb.Append((char)(cp + 1));
         }
         var map = sb.ToString();
         var trans = tb.ToString();
-        var s = string.Concat(Enumerable.Repeat(map, 25));
-        var expected = string.Concat(Enumerable.Repeat(trans, 25));
+        var s = string.Concat(Enumerable.Repeat(map, 34));
+        var expected = string.Concat(Enumerable.Repeat(trans, 34));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateChars(s, map, trans));
         Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateCodePoints(s, map, trans));
