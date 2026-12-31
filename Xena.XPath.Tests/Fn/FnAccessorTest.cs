@@ -3,7 +3,9 @@ using System.Text;
 using Xena.XPath.Value;
 using Xena.XPath.Xdm;
 using static Xena.XPath.Tests.Fn.FnNodeTestHelper;
+using Xena.XPath.Context;
 using Xena.XPath.Fn;
+using Xena.XPath.Ops;
 
 namespace Xena.XPath.Tests.Fn;
 
@@ -179,5 +181,38 @@ public sealed class FnAccessorTest
         // A parentless attribute has no base URI
         Assert.AreEqual(null, FnAccessor.GetBaseUri(IXdmNode.CreateAttribute(new XdmQName("a"), "v")));
         AssertError("XPTY0004", "base-uri()", XdmAtomic.Integer(1));
+    }
+
+    /// <summary>
+    /// The identifiers fn:generate-id gave in a run hold their nodes weakly (a WeakHashMap upstream): a node, and its tree,
+    /// that the run no longer references (a streamed record) can be collected while the run goes on, and fn:path's cached
+    /// sibling positions do not keep them either.
+    /// </summary>
+    [TestMethod]
+    public void TestGeneratedIdsDoNotKeepNodes()
+    {
+        var ctx = new DynamicContext(new StaticContext());
+        var weak = GenerateIdsOfDroppedTree(ctx);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(weak.TryGetTarget(out _), "the identifier table keeps the tree alive");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<IXdmNode> GenerateIdsOfDroppedTree(DynamicContext ctx)
+    {
+        var children = new StringBuilder("<r>");
+        for (var i = 0; i < 20; ++i)
+        {
+            children.Append("<e/>");
+        }
+
+        var doc = Parse(children.Append("</r>").ToString());
+        var focus = ctx.WithFocus(doc.GetChildAtIndex(0).GetChildAtIndex(3), 1, 1);
+        var xPath = XPathCompiler.Compile("generate-id(), generate-id(), generate-id(..), path()", new StaticContext());
+        var result = xPath.Evaluate(focus);
+        Assert.AreEqual("d1n1 d1n1 d1n2 /Q{}r[1]/Q{}e[4]", string.Join(" ", result.Select(Atomizer.GetStringValue)));
+        return new WeakReference<IXdmNode>(doc);
     }
 }

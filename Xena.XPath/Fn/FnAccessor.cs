@@ -1,5 +1,6 @@
 // Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Xena.XPath;
 using Xena.XPath.Context;
 using Xena.XPath.Ops;
@@ -192,9 +193,10 @@ public sealed class FnAccessor
     /// </summary>
     private sealed class GeneratedIDs
     {
-        // IXdmNode does not override equals and hashCode: identity semantics
-        internal Dictionary<IXdmNode, string> iDs = new();
-        internal Dictionary<IXdmNode, GeneratedTreeIDs> trees = new();
+        // By node identity and weakly, as a WeakHashMap of nodes: a node streamed (or otherwise dropped) during the run is
+        // not kept alive by its identifier
+        internal readonly ConditionalWeakTable<IXdmNode, string> iDs = new();
+        internal readonly ConditionalWeakTable<IXdmNode, GeneratedTreeIDs> trees = new();
         internal int lastDocument;
     }
 
@@ -212,11 +214,17 @@ public sealed class FnAccessor
         if (node == null)
             return "";
         var iDs = (GeneratedIDs)ctx.RunCache.ComputeIfAbsent(RunCacheGenerateId, k => new GeneratedIDs());
-        return iDs.iDs.ComputeIfAbsent(node, k =>
+        if (iDs.iDs.TryGetValue(node, out var ret))
+            return ret;
+        var root = node.Root;
+        if (!iDs.trees.TryGetValue(root, out var tree))
         {
-            var tree = iDs.trees.ComputeIfAbsent(node.Root, r => new GeneratedTreeIDs(++iDs.lastDocument));
-            return "d" + Convert.ToString(tree.document, CultureInfo.InvariantCulture) + "n" + Convert.ToString(++tree.lastNode, CultureInfo.InvariantCulture);
-        });
+            tree = new GeneratedTreeIDs(++iDs.lastDocument);
+            iDs.trees.Add(root, tree);
+        }
+        ret = "d" + Convert.ToString(tree.document, CultureInfo.InvariantCulture) + "n" + Convert.ToString(++tree.lastNode, CultureInfo.InvariantCulture);
+        iDs.iDs.Add(node, ret);
+        return ret;
     }
 
     private static bool IsSameStep(IXdmNode left, IXdmNode right)
@@ -255,7 +263,7 @@ public sealed class FnAccessor
     /// </summary>
     private sealed class SiblingPositions
     {
-        internal Dictionary<IXdmNode, SiblingPosition> positions = new();
+        internal readonly ConditionalWeakTable<IXdmNode, SiblingPosition> positions = new();
     }
 
     /// <summary>
@@ -273,7 +281,7 @@ public sealed class FnAccessor
             var name = kind == XdmNodeKind.Element || kind == XdmNodeKind.ProcessingInstruction ? child.Name
                 : null;
             var counter = counters.ComputeIfAbsent(new StepKey(kind, name), k => new int[1]);
-            positions.positions[child] = new SiblingPosition(++counter[0], count);
+            positions.positions.AddOrUpdate(child, new SiblingPosition(++counter[0], count));
         }
     }
 
@@ -285,11 +293,11 @@ public sealed class FnAccessor
         // Optimisation: the paths of many children of one parent count the children once
         if (positions != null && parent.ChildCount >= MinCachedChildren)
         {
-            var pos = positions.positions.GetValueOrDefault(node);
+            positions.positions.TryGetValue(node, out var pos);
             if (pos == null || pos.ParentChildCount != parent.ChildCount)
             {
                 FillSiblingPositions(positions, parent);
-                pos = positions.positions.GetValueOrDefault(node);
+                positions.positions.TryGetValue(node, out pos);
             }
             return pos!.Position;
         }
