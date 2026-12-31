@@ -1,5 +1,6 @@
 // Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
 using System.Text;
+using System.Runtime.ExceptionServices;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -30,10 +31,20 @@ public static class XdmParser
         {
             return ParseText(xml, null, recordLocations, documentUri, entityResolver);
         }
-        catch (XmlException) when (FifthEditionNames.Of(xml, out var mapped) is { } names)
+        catch (XmlException ex) when (entityResolver == null && FifthEditionNames.Of(xml, out var mapped) is { } names)
         {
-            // A name of XML 1.0 fifth edition the reader of System.Xml refuses: read again, its characters substituted
-            return ParseText(mapped, names, recordLocations, documentUri, entityResolver);
+            // A name of XML 1.0 fifth edition the reader of System.Xml refuses: read again, its characters substituted. Not with a
+            // resolver: what it loads (an external DTD subset or entity) is not substituted, and the substitutes in it would be restored.
+            try
+            {
+                return ParseText(mapped, names, recordLocations, documentUri, null);
+            }
+            catch (XmlException)
+            {
+                // Another error: the one of the text as written, which does not show the substitutes
+                ExceptionDispatchInfo.Throw(ex);
+                throw;
+            }
         }
     }
 
@@ -58,10 +69,18 @@ public static class XdmParser
 
             return Parse(reader, recordLocations, documentUri);
         }
-        catch (XmlException) when (FifthEditionNames.Of(Xml11Text.DecodeAny(bytes), out _) is not null)
+        catch (XmlException ex) when (FifthEditionNames.Of(Xml11Text.DecodeAny(bytes), out _) is not null)
         {
             // A name of XML 1.0 fifth edition the reader of System.Xml refuses: read as text, its characters substituted
-            return Parse(Xml11Text.DecodeAny(bytes), recordLocations, documentUri);
+            try
+            {
+                return Parse(Xml11Text.DecodeAny(bytes), recordLocations, documentUri);
+            }
+            catch (XmlException)
+            {
+                ExceptionDispatchInfo.Throw(ex);
+                throw;
+            }
         }
     }
 

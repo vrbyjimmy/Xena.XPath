@@ -34,8 +34,44 @@ public sealed class FifthEditionNamesTest
     [TestMethod]
     public void OtherErrorsStayErrors()
     {
-        Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse("<Dĳkstra><a></Dĳkstra>"));
+        // the error of the text as written, not of the substitutes
+        var ex = Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse("<Dĳkstra><a></Dĳkstra>"));
+        Assert.Contains("ĳ", ex.Message);
         Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse(new MemoryStream(Encoding.UTF8.GetBytes("<a><b></a>"))));
+        ex = Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse(new MemoryStream(Encoding.UTF8.GetBytes("<Dĳkstra><a></Dĳkstra>"))));
+        Assert.Contains("ĳ", ex.Message);
+    }
+
+    [TestMethod]
+    public void CharacterReferencesOfIdeographsStay()
+    {
+        var document = XdmParser.Parse("<a ĳ=\"&#19968;\">&#x4E00;&#x4e01;</a>");
+
+        Assert.AreEqual("一丁", document.GetChildAtIndex(0).StringValue);
+        Assert.AreEqual("一", document.GetChildAtIndex(0).GetAllAttributes().Single().StringValue);
+    }
+
+    [TestMethod]
+    public void CharactersOnlyTheFifthEditionAllowsFirstAreRead()
+    {
+        // U+0660 (Arabic-Indic digit zero) and U+0E31 may follow in a name of the fourth edition, not start one
+        Assert.AreEqual("\u0660a", XdmParser.Parse("<\u0660a/>").GetChildAtIndex(0).Name!.LocalName);
+        Assert.AreEqual("\u0E31a", XdmParser.Parse("<\u0E31a \u0660=\"1\"/>").GetChildAtIndex(0).Name!.LocalName);
+    }
+
+    [TestMethod]
+    public void AnUtf16StreamWithoutByteOrderMarkIsRead()
+    {
+        var bytes = Encoding.BigEndianUnicode.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-16\"?><ĳ/>");
+
+        Assert.AreEqual("ĳ", XdmParser.Parse(new MemoryStream(bytes)).GetChildAtIndex(0).Name!.LocalName);
+    }
+
+    [TestMethod]
+    public void NotWithAResolver()
+    {
+        // what a resolver loads is not substituted: the name stays refused
+        Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse("<ĳ/>", false, null, new XmlUrlResolver()));
     }
 
     private static void AssertDocument(IXdmNode document)
