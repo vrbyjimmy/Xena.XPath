@@ -7,22 +7,47 @@ namespace Xena.XPath.Regex;
 /// <summary>The matches of an expression in an input, one after another (the part of <c>java.util.regex.Matcher</c> phoxtrot uses).</summary>
 public sealed class Matcher
 {
-    private readonly NetRegex regex;
     private readonly string input;
+    private NetRegex regex;
+    private NetRegex? fallback;
+    private LongInputRegex? longInput;
     private Match? match;
 
-    internal Matcher(NetRegex regex, string input)
+    internal Matcher(NetRegex regex, string input, NetRegex? fallback = null, LongInputRegex? longInput = null)
     {
         this.regex = regex;
         this.input = input;
+        this.fallback = fallback;
+        this.longInput = longInput;
     }
 
     /// <summary>Finds the next match.</summary>
     /// <returns>Whether there is one.</returns>
     public bool Find()
     {
-        this.match = this.match == null ? this.regex.Match(this.input) : this.match.NextMatch();
+        var previous = this.match;
+        try
+        {
+            this.match = previous == null ? this.regex.Match(this.input) : previous.NextMatch();
+        }
+        catch (RegexMatchTimeoutException) when (this.fallback != null)
+        {
+            // the search after an empty match starts one further, as NextMatch does
+            this.SwitchToFallback();
+            var start = previous == null ? 0 : Math.Min(this.input.Length, previous.Index + Math.Max(1, previous.Length));
+            this.match = this.regex.Match(this.input, start);
+        }
+
         return this.match.Success;
+    }
+
+    /// <summary>Goes on with the expression without backtracking, after the backtracking one ran too long.</summary>
+    private void SwitchToFallback()
+    {
+        this.regex = this.fallback!;
+        this.fallback = null;
+        this.longInput?.GaveUp = true;
+        this.longInput = null;
     }
 
     /// <summary>Finds the next match that starts at or after an index (the matcher is reset first, as <c>find(int)</c> of Java).</summary>
@@ -32,7 +57,16 @@ public sealed class Matcher
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(start, this.input.Length);
-        this.match = this.regex.Match(this.input, start);
+        try
+        {
+            this.match = this.regex.Match(this.input, start);
+        }
+        catch (RegexMatchTimeoutException) when (this.fallback != null)
+        {
+            this.SwitchToFallback();
+            this.match = this.regex.Match(this.input, start);
+        }
+
         return this.match.Success;
     }
 

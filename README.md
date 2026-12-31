@@ -26,7 +26,7 @@
 Xena.XPath needs .NET 11.
 
 ```bash
-dotnet add package Xena.XPath --version 1.2.1
+dotnet add package Xena.XPath --version 1.3.0
 ```
 
 ## Quick start
@@ -49,7 +49,7 @@ foreach (var item in result)
 }
 ```
 
-`XdmParser.Parse` takes a string, a `Stream`, an `XmlReader` or an `XDocument`. An expression that needs no document is evaluated without a focus: `xpath.Evaluate(xpath.CreateDynamicContext())`.
+`XdmParser.Parse` takes a string, a `Stream`, an `XmlReader` or an `XDocument`. It reads nothing external unless given a resolver (`entityResolver`, or `dtdResolver` with an `XmlReader`); with one it also takes the ID attribute types and unparsed entities of the external DTD subset. An expression that needs no document is evaluated without a focus: `xpath.Evaluate(xpath.CreateDynamicContext())`.
 
 ### What .NET's XPath 1.0 cannot do
 
