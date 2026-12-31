@@ -174,11 +174,11 @@ public sealed class XPathRegex
     internal const int LongInput = 16_384;
 
     /// <summary>
-    /// The longest the backtracking engine runs on a long input before the engine without backtracking takes over (less if
-    /// <see cref="MatchTimeout"/> is less): an expression that backtracks badly costs this once, then never again (see
-    /// <see cref="LongInputRegex.GaveUp"/>).
+    /// The longest the backtracking engine runs on a long input before the engine without backtracking takes over when
+    /// <see cref="MatchTimeout"/> is infinite (otherwise that is the limit): an expression that backtracks badly costs this once,
+    /// then never again (see <see cref="LongInputRegex.GaveUp"/>).
     /// </summary>
-    internal static readonly TimeSpan LongInputBacktrackingTimeout = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan LongInputBacktrackingTimeout = TimeSpan.FromSeconds(10);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NetRegex, LongInputRegex> Backtracking = [];
 
@@ -195,9 +195,7 @@ public sealed class XPathRegex
 
         var ret = Backtracking.GetValue(regex, x =>
         {
-            var timeout = x.MatchTimeout == System.Text.RegularExpressions.Regex.InfiniteMatchTimeout || x.MatchTimeout > LongInputBacktrackingTimeout
-                ? LongInputBacktrackingTimeout
-                : x.MatchTimeout;
+            var timeout = x.MatchTimeout == System.Text.RegularExpressions.Regex.InfiniteMatchTimeout ? LongInputBacktrackingTimeout : x.MatchTimeout;
             return new LongInputRegex(new NetRegex(x.ToString(), x.Options & ~RegexOptions.NonBacktracking, timeout));
         });
         return ret.GaveUp ? null : ret;
