@@ -156,6 +156,9 @@ public abstract class XdmNode : IXdmNode
     public int Order => this.order;
 
     /// <inheritdoc/>
+    public bool IsDocumentOrderAssigned => this is not XdmNamespaceNode && this.tree != null;
+
+    /// <inheritdoc/>
     public virtual int EndOrder => this.order;
 
     /// <inheritdoc/>
