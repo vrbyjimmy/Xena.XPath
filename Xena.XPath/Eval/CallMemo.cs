@@ -112,10 +112,14 @@ sealed class CallMemo
         return @default != null && @default.Impl == def.Impl;
     }
 
+    /// <summary>
+    /// Whether a static call resolves to a pure host function (see <see cref="IXPathFunctionTraits.IsDeterministic"/>), such as a pure
+    /// stylesheet function.
+    /// </summary>
     internal static bool IsPureHostCall(IExpr.FunctionCallExpr call, FunctionLibrary library)
     {
-        // A host function is not deterministic (phoxtrot IXPathFunction.isDeterministic)
-        return false;
+        var def = call.Site.GetFunction(library, call.Name, call.Args.Count);
+        return def != null && XPathFunctionTraits.IsDeterministic(def.Impl);
     }
 
     internal static bool IsConstantRecursive(IExpr expr)

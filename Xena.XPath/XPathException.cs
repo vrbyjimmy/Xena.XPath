@@ -49,6 +49,20 @@ public class XPathException : Exception
         this.ErrorObject = errorObject;
     }
 
+    /// <summary>Initializes a new instance of the <see cref="XPathException"/> class with the code, description and error object of another error.</summary>
+    /// <param name="codeName">The name of the code.</param>
+    /// <param name="description">The description.</param>
+    /// <param name="errorObject">The error object.</param>
+    /// <param name="cause">The cause.</param>
+    public XPathException(XdmQName codeName, string? description, XdmSequence? errorObject, Exception? cause)
+        : base(codeName.LocalName + (string.IsNullOrEmpty(description) ? string.Empty : ": " + description), cause)
+    {
+        this.Code = codeName.LocalName;
+        this.codeName = codeName;
+        this.Description = description;
+        this.ErrorObject = errorObject;
+    }
+
     /// <summary>Gets the code (the local name).</summary>
     public string Code { get; }
 

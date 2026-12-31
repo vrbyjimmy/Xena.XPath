@@ -1014,7 +1014,9 @@ public sealed class XPathEvaluator
         }
         var @default = FunctionLibrary.Default.GetFunction(name, arity);
         var builtIn = @default != null && @default.Impl == def.Impl;
-        node.SetAttribute("function", builtIn ? "built-in" : "host");
+        node.SetAttribute("function", builtIn ? "built-in" : XPathFunctionTraits.GetExplainKind(def.Impl));
+        if (XPathFunctionTraits.IsDeterministic(def.Impl))
+            node.SetAttribute("pure", "true");
         return def;
     }
 
@@ -2160,6 +2162,12 @@ public sealed class XPathEvaluator
     }
 
     /// <summary>
+    /// The value of a call of a run-independent function kept by its call site, with the definition
+    /// it was computed for and the XPath 1.0 compatibility mode the literal arguments were converted in.
+    /// </summary>
+    private sealed record KeptCall(FunctionDef Def, bool XPath10Compatibility, RunIndependentValue Value);
+
+    /// <summary>
     /// A static function call (XPath 3.1 section 3.1.5), memoised by CallMemo where its
     /// value is determined by the context item and its variables (loop-invariant hoisting).
     /// </summary>
@@ -2177,6 +2185,8 @@ public sealed class XPathEvaluator
         private readonly CallMemo.Variables memoVariables;
         // A one-argument call named fn:not, fn:boolean, fn:exists or fn:empty (resolved at run time)
         private readonly bool existenceName;
+        // The value of a call of a run-independent function with constant arguments, kept for all evaluations
+        private volatile KeptCall? keptCall;
 
         internal FunctionCallNode(ExprCompiler c, IExpr.FunctionCallExpr call)
             : base(call)
@@ -2277,9 +2287,37 @@ public sealed class XPathEvaluator
 
 
 
+        /// <summary>
+        /// The call of a run-independent function with constant arguments: the value kept by the call
+        /// site if it was computed for the same definition, XPath 1.0 compatibility mode, implicit
+        /// timezone and default language, otherwise the call, whose value is then kept if it consists
+        /// of atomic values, maps and arrays only. An error is not kept.
+        /// </summary>
+        private XdmSequence EvalRunIndependent(FunctionDef def, DynamicContext ctx)
+        {
+            var compat = ctx.StaticContext.IsXPath10Compatibility;
+            var kept = this.keptCall;
+            if (kept != null && kept.Def == def && kept.XPath10Compatibility == compat && kept.Value.IsValidFor(ctx))
+                return kept.Value.Value;
+            var ret = EvalDirect(ctx);
+            var @new = RunIndependentValue.CreateIfShareable(ret, ctx);
+            if (@new != null)
+                this.keptCall = new KeptCall(def, compat, @new);
+            return ret;
+        }
+
         internal override XdmSequence Evaluate(DynamicContext ctx)
         {
             RuntimeHelpers.EnsureSufficientExecutionStack();
+            if (this.constantArguments)
+            {
+                // Optimisation: a call of a run-independent function with constant arguments has the
+                // same value in every evaluation with the same implicit timezone and default language,
+                // so the call site keeps it
+                var def = XPathOperators.GetFunctionDef(ctx, this.call.Site, this.call.Name, this.args.Length);
+                if (XPathFunctionTraits.IsRunIndependent(def.Impl, ctx))
+                    return EvalRunIndependent(def, ctx);
+            }
             var plan = CallMemo.GetApplicablePlan(this.call, this.planCreator, ctx);
             if (plan == null)
                 return EvalDirect(ctx);
@@ -2330,7 +2368,10 @@ public sealed class XPathEvaluator
                     if (this.args.Length == 1 &&
                     (ReferenceEquals(impl, FnSequence.Exists) || ReferenceEquals(impl, FnSequence.Empty) || ReferenceEquals(impl, FnBoolean.Boolean) || ReferenceEquals(impl, FnBoolean.Not)))
                         node.SetAttribute("evaluation", "early exit");
-                ExplainMemo(this.planCreator, ctx, node);
+                if (this.constantArguments && XPathFunctionTraits.IsRunIndependent(impl, ctx))
+                    node.SetAttribute("kept", "across runs");
+                else
+                    ExplainMemo(this.planCreator, ctx, node);
             }
             foreach (var arg in this.args)
                 ec.Add(arg, node, "arg");
