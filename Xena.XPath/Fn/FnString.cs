@@ -373,6 +373,31 @@ public sealed class FnString
     }
 
     /// <summary>
+    /// The longest map string of <c>fn:translate</c> that is searched linearly for each code point;
+    /// a longer one is put into a lookup first, so that a long string translated with a long map
+    /// costs the sum of their lengths, not their product.
+    /// </summary>
+    internal const int MaxLinearTranslateMap = 32;
+
+    /// <summary>The position of the first occurrence of every code point of the map.</summary>
+    private static Dictionary<int, int> CreateCodePointLookup(int[] map)
+    {
+        var ret = new Dictionary<int, int>(map.Length);
+        for (var i = 0; i < map.Length; ++i)
+            ret.TryAdd(map[i], i);
+        return ret;
+    }
+
+    /// <summary>The position of the first occurrence of every char of the map.</summary>
+    private static Dictionary<char, int> CreateCharLookup(string map)
+    {
+        var ret = new Dictionary<char, int>(map.Length);
+        for (var i = 0; i < map.Length; ++i)
+            ret.TryAdd(map[i], i);
+        return ret;
+    }
+
+    /// <summary>
     /// The translation of <c>fn:translate</c> by code points: every code point of the string
     /// that occurs in the map string (its first occurrence counts) is replaced by the code point at
     /// the same position of the translation string, or dropped if the translation string is shorter.
@@ -382,15 +407,24 @@ public sealed class FnString
         var innerMap = Arith.GetCodePoints(map);
         var innerTrans = Arith.GetCodePoints(trans);
         var sb = new StringBuilder(s.Length);
+        var lookup = innerMap.Length > MaxLinearTranslateMap ? CreateCodePointLookup(innerMap) : null;
         Arith.IterateCodePoints(s, c =>
         {
             var index = -1;
-            for (var i = 0; i < innerMap.Length; ++i)
-                if (innerMap[i] == c)
-                {
-                    index = i;
-                    break;
-                }
+            if (lookup != null)
+            {
+                if (!lookup.TryGetValue(c, out index))
+                    index = -1;
+            }
+            else
+            {
+                for (var i = 0; i < innerMap.Length; ++i)
+                    if (innerMap[i] == c)
+                    {
+                        index = i;
+                        break;
+                    }
+            }
             if (index < 0)
                 sb.AppendCodePoint(c);
             else
@@ -401,7 +435,7 @@ public sealed class FnString
     }
 
     /// <summary>
-    /// The translation of String) by chars, for map and
+    /// The translation of <see cref="TranslateCodePoints"/> by chars, for map and
     /// translation strings without surrogates: a code point to replace is then one char, and a
     /// surrogate of the string is in no map, so a surrogate pair is copied as it is. A string without
     /// a char of the map string is returned as it is.
@@ -411,10 +445,18 @@ public sealed class FnString
         var len = s.Length;
         var transLen = trans.Length;
         StringBuilder? sb = null;
+        var lookup = map.Length > MaxLinearTranslateMap ? CreateCharLookup(map) : null;
         for (var i = 0; i < len; ++i)
         {
             var c = s[i];
-            var index = map.IndexOf(c, StringComparison.Ordinal);
+            int index;
+            if (lookup != null)
+            {
+                if (!lookup.TryGetValue(c, out index))
+                    index = -1;
+            }
+            else
+                index = map.IndexOf(c, StringComparison.Ordinal);
             if (index < 0)
             {
                 if (sb != null)

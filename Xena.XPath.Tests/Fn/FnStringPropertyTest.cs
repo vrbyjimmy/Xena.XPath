@@ -1,4 +1,4 @@
-// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
+﻿// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
 using System.Globalization;
 using System.Text;
 using Xena.XPath;
@@ -226,6 +226,65 @@ public sealed class FnStringPropertyTest
             Assert.AreEqual(global::Xena.XPath.Fn.FnString.TranslateCodePoints(s, map, trans), global::Xena.XPath.Fn.FnString.TranslateChars(s, map, trans), msg);
             Assert.AreEqual(Translate(s, map, trans), global::Xena.XPath.Fn.FnString.TranslateChars(s, map, trans), msg);
         });
+    }
+
+    /// <summary>
+    /// A map string longer than <c>FnString.MaxLinearTranslateMap</c> is looked up instead of
+    /// searched; both translations still give what the definition does: the first occurrence of
+    /// a repeated code point counts, and a code point past the translation string is dropped.
+    /// </summary>
+    [TestMethod]
+    public void TestTranslateLongMap()
+    {
+        var random = new Random(4711);
+        string RandomText(int length, bool surrogates)
+        {
+            var sb = new StringBuilder(length * 2);
+            for (var i = 0; i < length; ++i)
+                if (surrogates && random.Next(4) == 0)
+                    sb.AppendCodePoint(0x1F600 + random.Next(8));
+                else
+                    sb.Append((char)('a' + random.Next(60)));
+            return sb.ToString();
+        }
+        for (var run = 0; run < 500; ++run)
+        {
+            var surrogates = run % 2 == 1;
+            var map = RandomText(global::Xena.XPath.Fn.FnString.MaxLinearTranslateMap + 1 + random.Next(80), surrogates);
+            var trans = RandomText(random.Next(map.Length + 10), surrogates);
+            var s = RandomText(random.Next(200), surrogates);
+            var msg = "'" + s + "' '" + map + "' '" + trans + "'";
+            var expected = Translate(s, map, trans);
+            Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateCodePoints(s, map, trans), msg);
+            Assert.AreEqual(expected, EvalString("translate($a, $b, $c)", s, map, trans), msg);
+            if (!surrogates)
+                Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateChars(s, map, trans), msg);
+        }
+    }
+
+    /// <summary>
+    /// A string of a million code points translated with a map of all of them takes the sum of
+    /// the lengths, not their product (it took minutes when the map was searched per code point).
+    /// </summary>
+    [TestMethod]
+    public void TestTranslateLongStringWithLongMapIsLinear()
+    {
+        var sb = new StringBuilder();
+        var tb = new StringBuilder();
+        for (var cp = 0x4E00; cp < 0x4E00 + 40000; ++cp)
+        {
+            sb.Append((char)cp);
+            tb.Append((char)(cp + 1));
+        }
+        var map = sb.ToString();
+        var trans = tb.ToString();
+        var s = string.Concat(Enumerable.Repeat(map, 25));
+        var expected = string.Concat(Enumerable.Repeat(trans, 25));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateChars(s, map, trans));
+        Assert.AreEqual(expected, global::Xena.XPath.Fn.FnString.TranslateCodePoints(s, map, trans));
+        // About 0.1 s with the lookup, about 30 s with the map searched per code point
+        Assert.IsLessThan(5000L, watch.ElapsedMilliseconds, "translate of a long string with a long map is not linear");
     }
 
     private static string NormalizeSpace(string s)
