@@ -23,6 +23,9 @@ public sealed class XdmDocumentNode : XdmParentNode
     private TreeStamp? maxElementDepthTree;
     private HashSet<string>? descendantAttributeNamespaces;
 
+    // Built by XdmStreamReader: only a part of the document is attached
+    private bool streamed;
+
     /// <summary>Initializes a new instance of the <see cref="XdmDocumentNode"/> class.</summary>
     internal XdmDocumentNode()
     {
@@ -31,6 +34,22 @@ public sealed class XdmDocumentNode : XdmParentNode
     /// <inheritdoc/>
     public override XdmNodeKind Kind => XdmNodeKind.Document;
 
+    /// <summary>
+    /// Gets whether this document is read as a stream (<see cref="XdmStreamReader"/>): only the part read so far and not dropped
+    /// is attached, so no question about the whole document (name indexes, maximum depth) is answered from it.
+    /// </summary>
+    public bool IsStreamed => this.streamed;
+
+    /// <summary>Marks this document as built by an <see cref="XdmStreamReader"/> (or not) and drops the name indexes.</summary>
+    /// <param name="value">Whether it is streamed.</param>
+    internal void SetStreamed(bool value)
+    {
+        this.streamed = value;
+        this.nameIndex = null;
+        this.attributeIndex = null;
+        this.childLists = null;
+    }
+
     /// <summary>Gets the depth of the deepest element (the document element is 1) as the tree builder found it; -1 when not known.</summary>
     public int MaxElementDepth
     {
@@ -38,7 +57,7 @@ public sealed class XdmDocumentNode : XdmParentNode
         {
             var stamp = this.Tree;
 
-            return stamp == null || !ReferenceEquals(stamp, this.maxElementDepthTree) ? -1 : this.maxElementDepth;
+            return stamp == null || this.streamed || !ReferenceEquals(stamp, this.maxElementDepthTree) ? -1 : this.maxElementDepth;
         }
     }
 
@@ -78,7 +97,7 @@ public sealed class XdmDocumentNode : XdmParentNode
 
         var stamp = this.Tree;
 
-        if (stamp == null || !ReferenceEquals(stamp, this.maxElementDepthTree) || this.descendantAttributeNamespaces == null)
+        if (stamp == null || this.streamed || !ReferenceEquals(stamp, this.maxElementDepthTree) || this.descendantAttributeNamespaces == null)
         {
             return null;
         }
@@ -112,7 +131,7 @@ public sealed class XdmDocumentNode : XdmParentNode
 
         var stamp = this.Tree;
 
-        if (stamp == null)
+        if (stamp == null || this.streamed)
         {
             return null;
         }
@@ -149,7 +168,7 @@ public sealed class XdmDocumentNode : XdmParentNode
 
         var stamp = this.Tree;
 
-        if (stamp == null)
+        if (stamp == null || this.streamed)
         {
             return null;
         }
@@ -293,7 +312,7 @@ public sealed class XdmDocumentNode : XdmParentNode
     {
         var stamp = this.Tree;
 
-        if (stamp == null)
+        if (stamp == null || this.streamed)
         {
             return null;
         }

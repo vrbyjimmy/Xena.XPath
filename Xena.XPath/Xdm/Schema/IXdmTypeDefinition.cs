@@ -46,6 +46,13 @@ public interface IXdmTypeDefinition
     /// <summary>Get the member types of a union type.</summary>
     List<IXdmTypeDefinition> MemberTypes { get; }
 
+    /// <summary>
+    /// Check whether a union type has facets: a non-empty {facets} property, which a restriction of a union shares
+    /// with the union it restricts (an assertion is a facet in XSD 1.1). Such a union is no pure union type
+    /// (XPath 3.1 section 2.5.6.1). The default <c>false</c> is the answer of a provider without a component model.
+    /// </summary>
+    bool HasUnionFacets => false;
+
     /// <summary>Get the built-in atomic type of an atomic type.</summary>
     XdmQName? BuiltinAtomicType { get; }
 

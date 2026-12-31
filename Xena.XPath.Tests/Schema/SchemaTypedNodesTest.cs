@@ -219,6 +219,9 @@ public sealed class SchemaTypedNodesTest
         Assert.AreEqual("5 2 7", Strings("/r/element(*, xs:decimal)"));
         // A union by its members needs the component model: not my:opaque
         Assert.AreEqual("5 2", Strings("/r/element(*, my:smallOrDate)"));
+        // A union with facets is no pure union type: a member escapes its facets
+        Assert.AreEqual("", Strings("/r/element(*, my:facetedSmallOrDate)"));
+        Assert.AreEqual("", Strings("/r/my:priced/@attribute(*, my:facetedSmallOrDate)"));
         Assert.AreEqual("", Strings("/r/my:priced/@attribute(*, my:small)"));
         Assert.AreEqual("3", Strings("/r/my:priced/@attribute(my:count, xs:anySimpleType)"));
         Assert.AreEqual("3", Strings("/r/my:priced/@attribute(my:count, xs:anyAtomicType)"));

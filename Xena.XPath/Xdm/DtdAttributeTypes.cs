@@ -13,11 +13,20 @@ public sealed class DtdAttributeTypes
     private readonly List<DtdUnparsedEntity> unparsedEntities = [];
 
     private readonly HashSet<string> entityNames = [];
+    private readonly List<string> externalParsedEntities = [];
+
+    private readonly List<string> externalParameterEntities = [];
 
     private readonly Dictionary<string, bool> elementContent = [];
 
     /// <summary>Gets the unparsed entities declared, in the order of their declarations (the first of a name is binding).</summary>
     public IReadOnlyList<DtdUnparsedEntity> UnparsedEntities => this.unparsedEntities;
+
+    /// <summary>Gets the names of the external parsed entities (<c>ENTITY</c> with a system identifier and without <c>NDATA</c>).</summary>
+    public IReadOnlyList<string> ExternalParsedEntities => this.externalParsedEntities;
+
+    /// <summary>Gets the names of the external parameter entities the DTD declares (<c>&lt;!ENTITY % name SYSTEM ...&gt;</c>).</summary>
+    public IReadOnlyList<string> ExternalParameterEntities => this.externalParameterEntities;
 
     /// <summary>Gets a value indicating whether no ID, IDREF or IDREFS attribute is declared.</summary>
     public bool IsEmpty => this.kinds.Count == 0;
@@ -215,9 +224,14 @@ public sealed class DtdAttributeTypes
     /// <summary>An entity declaration: <c>name SYSTEM "s" [NDATA n]</c>, <c>name PUBLIC "p" "s" [NDATA n]</c> or <c>name "value"</c>.</summary>
     private void AddEntity(List<string> tokens, string? baseUri)
     {
-        // parameter entities (% name) are no unparsed entities and do not bind a general entity name
+        // parameter entities (% name) are no unparsed entities and do not bind a general entity name; an external one is noted
         if (tokens.Count < 2 || tokens[0] == "%")
         {
+            if (tokens.Count >= 4 && tokens[0] == "%" && (tokens[2] == "SYSTEM" || tokens[2] == "PUBLIC"))
+            {
+                this.externalParameterEntities.Add(tokens[1]);
+            }
+
             return;
         }
 
@@ -251,6 +265,10 @@ public sealed class DtdAttributeTypes
         if (next + 1 < tokens.Count && tokens[next] == "NDATA")
         {
             this.unparsedEntities.Add(new DtdUnparsedEntity(name, Resolve(systemId, baseUri), publicId));
+        }
+        else
+        {
+            this.externalParsedEntities.Add(name);
         }
     }
 

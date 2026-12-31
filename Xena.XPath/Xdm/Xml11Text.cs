@@ -173,6 +173,22 @@ internal static partial class Xml11Text
     /// <exception cref="XmlException">The declared encoding is unknown.</exception>
     public static string DecodeAny(byte[] bytes) => Decode(bytes, false)!;
 
+    /// <summary>Gets whether the first bytes of a document declare XML 1.1 (an unknown encoding counts as no).</summary>
+    /// <param name="head">The first bytes (512 or all, if fewer).</param>
+    /// <returns>Whether the document is XML 1.1.</returns>
+    public static bool IsXml11Head(byte[] head)
+    {
+        try
+        {
+            return Decode(head, true) != null;
+        }
+        catch (XmlException)
+        {
+            // The reader reports the unknown encoding
+            return false;
+        }
+    }
+
     private static string? Decode(byte[] bytes, bool onlyXml11)
     {
         // The declaration is ASCII in every encoding of a declared XML 1.1 document but UTF-16 and UTF-32, read by their byte order mark
