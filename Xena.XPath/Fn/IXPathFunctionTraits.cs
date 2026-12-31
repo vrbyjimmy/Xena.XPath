@@ -11,8 +11,11 @@ namespace Xena.XPath.Fn;
 public interface IXPathFunctionTraits
 {
     /// <summary>
-    /// Whether the function is pure: its value depends only on its arguments and the static and dynamic context, it has no side
-    /// effects, and it creates no new nodes. The evaluator may then keep its calls per evaluation like those of built-in functions.
+    /// Whether the function is pure: its value depends only on its arguments and the static context, it has no side effects, and it
+    /// creates no new nodes. It must not read the focus (context item, position, size), the current item, variables or host state of
+    /// the dynamic context: the evaluator treats a call as free of the focus, so it may evaluate a predicate holding the call once for
+    /// all candidates and keep the value of a call per evaluation like those of built-in functions. A kept call is not counted again
+    /// by the limits of the evaluation.
     /// </summary>
     bool IsDeterministic { get; }
 
