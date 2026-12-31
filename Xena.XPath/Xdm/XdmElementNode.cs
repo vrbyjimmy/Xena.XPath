@@ -30,6 +30,9 @@ public class XdmElementNode : XdmParentNode
     }
 
     /// <inheritdoc/>
+    public override XdmSchemaType? SchemaType { get; set; }
+
+    /// <inheritdoc/>
     public override int AttributeCount => this.attributes?.Length ?? 0;
 
     /// <inheritdoc/>

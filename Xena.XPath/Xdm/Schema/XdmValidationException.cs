@@ -10,4 +10,20 @@ public sealed class XdmValidationException : Exception
         : base(message)
     {
     }
+
+    /// <summary>Initializes a new instance of the <see cref="XdmValidationException"/> class.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="innerException">The cause.</param>
+    /// <param name="isDocumentConstraint">
+    /// Whether the node fails a constraint on the whole document (ID uniqueness, IDREF targets), which
+    /// XSLT validation of a node that is not a document node ignores.
+    /// </param>
+    public XdmValidationException(string message, Exception innerException, bool isDocumentConstraint = false)
+        : base(message, innerException)
+    {
+        this.IsDocumentConstraint = isDocumentConstraint;
+    }
+
+    /// <summary>Gets a value indicating whether the node fails a constraint on the whole document.</summary>
+    public bool IsDocumentConstraint { get; }
 }

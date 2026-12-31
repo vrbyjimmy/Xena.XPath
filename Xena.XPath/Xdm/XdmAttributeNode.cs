@@ -29,6 +29,9 @@ public sealed class XdmAttributeNode : XdmValueNode
     }
 
     /// <inheritdoc/>
+    public override XdmSchemaType? SchemaType { get; set; }
+
+    /// <inheritdoc/>
     public override int Line => this.Parent?.Line ?? this.OwnLine();
 
     /// <inheritdoc/>
