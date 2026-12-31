@@ -1,4 +1,5 @@
 // Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE): a .NET port of phoxtrot, Copyright 2026 Philip Helger.
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -148,6 +149,37 @@ public static class XdmParser
         return string.IsNullOrEmpty(baseUri) || baseUri == documentBase ? null : baseUri;
     }
 
+    /// <summary>
+    /// Reads the text of an external DTD subset in the encoding its byte order mark or text declaration names (UTF-8 without either, or
+    /// for an encoding .NET does not know).
+    /// </summary>
+    private static string ReadExternalSubset(Stream stream)
+    {
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        var bytes = buffer.ToArray();
+        Encoding? encoding = null;
+        if (!(bytes.Length >= 2 && ((bytes[0] == 0xFE && bytes[1] == 0xFF) || (bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF))))
+        {
+            var head = Encoding.Latin1.GetString(bytes, 0, Math.Min(bytes.Length, 200));
+            var declaration = System.Text.RegularExpressions.Regex.Match(head, "^<\\?xml\\s[^>]*encoding\\s*=\\s*[\"']([A-Za-z][A-Za-z0-9._-]*)[\"']");
+            if (declaration.Success)
+            {
+                try
+                {
+                    encoding = Encoding.GetEncoding(declaration.Groups[1].Value);
+                }
+                catch (ArgumentException)
+                {
+                    // not known to .NET: read as UTF-8
+                }
+            }
+        }
+
+        using var text = new StreamReader(new MemoryStream(bytes), encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return text.ReadToEnd();
+    }
+
     /// <summary>The declarations of the DTD the reader is on: its internal subset and, with a resolver, its external subset.</summary>
     private static DtdAttributeTypes ReadDtd(XmlReader reader, string? documentUri, XmlResolver? dtdResolver)
     {
@@ -163,9 +195,8 @@ public static class XdmParser
                 if (dtdResolver.GetEntity(uri, null, typeof(Stream)) is Stream stream)
                 {
                     using (stream)
-                    using (var text = new StreamReader(stream, detectEncodingFromByteOrderMarks: true))
                     {
-                        external = text.ReadToEnd();
+                        external = ReadExternalSubset(stream);
                     }
 
                     externalUri = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
@@ -210,7 +241,7 @@ public static class XdmParser
                         elementContent.Push(dtd.IsElementContent(reader.Name));
                     }
 
-                    BuildElementOfNames(reader, builder, scopes, attributes, dtd);
+                    BuildElementOfNames(reader, builder, scopes, attributes, dtd, EntitySystemId(reader, ref documentBase));
                     break;
 
                 case XmlNodeType.Element:
@@ -325,7 +356,7 @@ public static class XdmParser
     };
 
     /// <summary>Builds an element of a reader that reads names as written, resolving them by the namespace declarations in scope.</summary>
-    private static void BuildElementOfNames(XmlReader reader, XdmTreeBuilder builder, NamespaceScopes scopes, List<XdmTreeBuilderAttribute> attributes, DtdAttributeTypes dtd)
+    private static void BuildElementOfNames(XmlReader reader, XdmTreeBuilder builder, NamespaceScopes scopes, List<XdmTreeBuilderAttribute> attributes, DtdAttributeTypes dtd, string? entitySystemId)
     {
         var empty = reader.IsEmptyElement;
         var qualifiedName = reader.Name;
@@ -367,7 +398,7 @@ public static class XdmParser
         }
 
         var (uri, localName) = scopes.Resolve(qualifiedName);
-        builder.StartElement(uri, localName, qualifiedName, attributes);
+        builder.StartElement(uri, localName, qualifiedName, attributes, entitySystemId);
         if (empty)
         {
             scopes.Pop();

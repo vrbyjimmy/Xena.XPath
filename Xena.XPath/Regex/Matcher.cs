@@ -10,13 +10,15 @@ public sealed class Matcher
     private readonly string input;
     private NetRegex regex;
     private NetRegex? fallback;
+    private LongInputRegex? longInput;
     private Match? match;
 
-    internal Matcher(NetRegex regex, string input, NetRegex? fallback = null)
+    internal Matcher(NetRegex regex, string input, NetRegex? fallback = null, LongInputRegex? longInput = null)
     {
         this.regex = regex;
         this.input = input;
         this.fallback = fallback;
+        this.longInput = longInput;
     }
 
     /// <summary>Finds the next match.</summary>
@@ -44,6 +46,8 @@ public sealed class Matcher
     {
         this.regex = this.fallback!;
         this.fallback = null;
+        this.longInput?.GaveUp = true;
+        this.longInput = null;
     }
 
     /// <summary>Finds the next match that starts at or after an index (the matcher is reset first, as <c>find(int)</c> of Java).</summary>

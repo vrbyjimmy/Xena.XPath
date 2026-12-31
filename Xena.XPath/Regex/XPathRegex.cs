@@ -138,7 +138,7 @@ public sealed class XPathRegex
     {
         var regex = this.RegexFor(input);
         var forLong = ForLongInput(regex, input);
-        return forLong == regex ? new(regex, input) : new(forLong, input, regex);
+        return forLong == null ? new(regex, input) : new(forLong.Backtracking, input, regex, forLong);
     }
 
     /// <summary>Gets whether the expression matches anywhere in an input.</summary>
@@ -149,15 +149,16 @@ public sealed class XPathRegex
     {
         var regex = this.RegexFor(input);
         var forLong = ForLongInput(regex, input);
-        if (forLong != regex)
+        if (forLong != null)
         {
             try
             {
-                return forLong.IsMatch(input);
+                return forLong.Backtracking.IsMatch(input);
             }
             catch (RegexMatchTimeoutException)
             {
-                // too complex for the backtracking engine: the one without backtracking decides
+                // too complex for the backtracking engine: the one without backtracking decides, from now on
+                forLong.GaveUp = true;
             }
         }
 
@@ -172,17 +173,34 @@ public sealed class XPathRegex
     /// </summary>
     internal const int LongInput = 16_384;
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NetRegex, NetRegex> Backtracking = [];
+    /// <summary>
+    /// The longest the backtracking engine runs on a long input before the engine without backtracking takes over (less if
+    /// <see cref="MatchTimeout"/> is less): an expression that backtracks badly costs this once, then never again (see
+    /// <see cref="LongInputRegex.GaveUp"/>).
+    /// </summary>
+    internal static readonly TimeSpan LongInputBacktrackingTimeout = TimeSpan.FromSeconds(1);
 
-    /// <summary>The expression to run first on an input: the backtracking form of one without backtracking for a long input.</summary>
-    private static NetRegex ForLongInput(NetRegex regex, string input)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NetRegex, LongInputRegex> Backtracking = [];
+
+    /// <summary>
+    /// The backtracking form of an expression without backtracking for a long input, <c>null</c> to run the expression itself (a
+    /// short input, an expression that backtracks anyway, or one the backtracking engine already gave up on).
+    /// </summary>
+    private static LongInputRegex? ForLongInput(NetRegex regex, string input)
     {
         if (input.Length < LongInput || (regex.Options & RegexOptions.NonBacktracking) == 0)
         {
-            return regex;
+            return null;
         }
 
-        return Backtracking.GetValue(regex, x => new NetRegex(x.ToString(), x.Options & ~RegexOptions.NonBacktracking, x.MatchTimeout));
+        var ret = Backtracking.GetValue(regex, x =>
+        {
+            var timeout = x.MatchTimeout == System.Text.RegularExpressions.Regex.InfiniteMatchTimeout || x.MatchTimeout > LongInputBacktrackingTimeout
+                ? LongInputBacktrackingTimeout
+                : x.MatchTimeout;
+            return new LongInputRegex(new NetRegex(x.ToString(), x.Options & ~RegexOptions.NonBacktracking, timeout));
+        });
+        return ret.GaveUp ? null : ret;
     }
 
     /// <summary>Gets the expression to match an input with: the one without backtracking where it is exact.</summary>

@@ -54,6 +54,7 @@ public sealed class MatcherTest
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => matcher.Find(-1));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => matcher.Find(3));
     }
+
     /// <summary>
     /// A long input is matched by the backtracking engine: the engine of .NET without backtracking found no match of
     /// <c>\P{IsBasicLatin}+</c> in all code points and split a run of one class of supplementary code points in two.
@@ -103,6 +104,15 @@ public sealed class MatcherTest
             var matcher = Create("(a|aa)*c", input);
             Assert.IsFalse(matcher.Find());
             Assert.IsFalse(XPathRegex.Compile("(a|aa)*c", null).Matches(new DynamicContext(new StaticContext()), input));
+
+            // the backtracking engine is not tried again for the expression
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.IsFalse(Create("(a|aa)*c", input).Find());
+            }
+
+            Assert.IsLessThan(500L, watch.ElapsedMilliseconds);
         }
         finally
         {

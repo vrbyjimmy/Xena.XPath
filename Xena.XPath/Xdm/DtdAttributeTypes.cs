@@ -61,87 +61,65 @@ public sealed class DtdAttributeTypes
         return Uri.TryCreate(baseAbs, systemId, out var ret) ? ret.OriginalString : systemId;
     }
 
-    /// <summary>Reads the unparsed entity declarations of a subset: <c>&lt;!ENTITY name SYSTEM "s" NDATA n&gt;</c> or <c>PUBLIC "p" "s"</c>.</summary>
-    private void AddEntities(string subset, string? baseUri)
+    private static string Unquote(string token) => token.Length >= 2 && token[0] is '"' or '\'' && token[^1] == token[0] ? token[1..^1] : token;
+
+    /// <summary>The index after a quoted literal or up to a terminator: the end of the text if it never comes.</summary>
+    private static int After(string text, int pos, string terminator)
     {
-        var tokens = new List<string>();
-        var pos = 0;
-        while (true)
+        var end = text.IndexOf(terminator, pos, StringComparison.Ordinal);
+        return end < 0 ? text.Length : end + terminator.Length;
+    }
+
+    /// <summary>The index after the <c>&gt;</c> that closes a markup declaration, skipping its quoted literals.</summary>
+    private static int EndOfDeclaration(string text, int pos)
+    {
+        while (pos < text.Length)
         {
-            var start = IndexOfDeclaration(subset, "<!ENTITY", pos);
-            if (start < 0)
+            var c = text[pos];
+            if (c == '>')
             {
-                break;
+                return pos + 1;
             }
 
-            tokens.Clear();
-            pos = Tokenize(subset, start + "<!ENTITY".Length, tokens);
+            pos = c is '"' or '\'' ? After(text, pos + 1, c.ToString()) : pos + 1;
+        }
 
-            // parameter entities (% name) are no unparsed entities
-            if (tokens.Count < 4 || tokens[0] == "%")
-            {
-                continue;
-            }
+        return pos;
+    }
 
-            var name = tokens[0];
-            string? publicId = null;
-            string systemId;
-            int next;
-            if (tokens[1] == "SYSTEM")
+    /// <summary>The index after the <c>]]&gt;</c> that closes an ignored section (whose <c>&lt;![</c> ends at the index), nested ones too.</summary>
+    private static int EndOfIgnoredSection(string text, int pos)
+    {
+        var depth = 1;
+        while (pos < text.Length)
+        {
+            if (string.CompareOrdinal(text, pos, "<![", 0, 3) == 0)
             {
-                systemId = Unquote(tokens[2]);
-                next = 3;
+                depth++;
+                pos += 3;
             }
-            else if (tokens[1] == "PUBLIC" && tokens.Count >= 5)
+            else if (string.CompareOrdinal(text, pos, "]]>", 0, 3) == 0)
             {
-                publicId = Unquote(tokens[2]);
-                systemId = Unquote(tokens[3]);
-                next = 4;
+                pos += 3;
+                if (--depth == 0)
+                {
+                    return pos;
+                }
             }
             else
             {
-                // an internal (parsed) entity; it still binds its name
-                this.entityNames.Add(name);
-                continue;
-            }
-
-            if (!this.entityNames.Add(name))
-            {
-                // the first declaration of an entity is binding (XML 1.0 section 4.2)
-                continue;
-            }
-
-            if (next + 1 < tokens.Count && tokens[next] == "NDATA")
-            {
-                this.unparsedEntities.Add(new DtdUnparsedEntity(name, Resolve(systemId, baseUri), publicId));
+                pos++;
             }
         }
+
+        return pos;
     }
 
-    private static string Unquote(string token) => token.Length >= 2 && token[0] is '"' or '\'' && token[^1] == token[0] ? token[1..^1] : token;
-
-    /// <summary>The next declaration of a kind outside comments and processing instructions.</summary>
-    private static int IndexOfDeclaration(string subset, string keyword, int pos)
-    {
-        while (true)
-        {
-            var start = subset.IndexOf(keyword, pos, StringComparison.Ordinal);
-            if (start < 0)
-            {
-                return -1;
-            }
-
-            var comment = subset.LastIndexOf("<!--", start, StringComparison.Ordinal);
-            if (comment >= 0 && subset.IndexOf("-->", comment, StringComparison.Ordinal) is var end && (end < 0 || end > start))
-            {
-                pos = end < 0 ? subset.Length : end + 3;
-                continue;
-            }
-
-            return start;
-        }
-    }
-
+    /// <summary>
+    /// Reads a subset in one pass: comments, processing instructions and quoted literals are skipped, an IGNORE section is skipped,
+    /// an INCLUDE section is read. A section whose keyword is a parameter entity reference can be either: its declarations are not
+    /// read (none is taken that may be ignored), and its element types count as unknown (no element content).
+    /// </summary>
     private void Add(string? subset, string? baseUri)
     {
         if (string.IsNullOrEmpty(subset))
@@ -149,60 +127,196 @@ public sealed class DtdAttributeTypes
             return;
         }
 
-        this.AddEntities(subset, baseUri);
-        this.AddElements(subset);
+        // for each open conditional section whether its keyword is unknown
+        var sections = new Stack<bool>();
+        var unknown = 0;
         var tokens = new List<string>();
         var pos = 0;
-        while (true)
+        while (pos < subset.Length)
         {
-            var start = IndexOfDeclaration(subset, "<!ATTLIST", pos);
-            if (start < 0)
+            var c = subset[pos];
+            if (c != '<' && c != ']')
             {
-                break;
-            }
-
-            tokens.Clear();
-            pos = Tokenize(subset, start + "<!ATTLIST".Length, tokens);
-            if (tokens.Count == 0)
-            {
+                pos++;
                 continue;
             }
 
-            var element = tokens[0];
-            var i = 1;
-            while (i + 1 < tokens.Count)
+            if (string.CompareOrdinal(subset, pos, "<!--", 0, 4) == 0)
             {
-                var attribute = tokens[i];
-                var type = tokens[i + 1];
-                i += 2;
-                if (type == "NOTATION" && i < tokens.Count)
+                pos = After(subset, pos + 4, "-->");
+            }
+            else if (string.CompareOrdinal(subset, pos, "<?", 0, 2) == 0)
+            {
+                pos = After(subset, pos + 2, "?>");
+            }
+            else if (string.CompareOrdinal(subset, pos, "<![", 0, 3) == 0)
+            {
+                var open = subset.IndexOf('[', pos + 3);
+                if (open < 0)
                 {
-                    i++;
+                    break;
                 }
 
-                // the default: #REQUIRED, #IMPLIED, #FIXED "v" or "v"
-                if (i < tokens.Count && tokens[i] == "#FIXED")
+                var keyword = subset[(pos + 3)..open].Trim();
+                pos = open + 1;
+                if (keyword == "IGNORE")
                 {
-                    i += 2;
+                    pos = EndOfIgnoredSection(subset, pos);
                 }
                 else
                 {
-                    i++;
-                }
-
-                var kind = type switch
-                {
-                    "ID" => XdmIdKind.Id,
-                    "IDREF" => XdmIdKind.IdRef,
-                    "IDREFS" => XdmIdKind.IdRefs,
-                    _ => XdmIdKind.None,
-                };
-                if (kind != XdmIdKind.None)
-                {
-                    // the first declaration of an attribute is binding (XML 1.0 section 3.3)
-                    this.kinds.TryAdd((element, attribute), kind);
+                    var isUnknown = keyword != "INCLUDE";
+                    sections.Push(isUnknown);
+                    unknown += isUnknown ? 1 : 0;
                 }
             }
+            else if (string.CompareOrdinal(subset, pos, "]]>", 0, 3) == 0)
+            {
+                pos += 3;
+                if (sections.TryPop(out var wasUnknown) && wasUnknown)
+                {
+                    unknown--;
+                }
+            }
+            else if (string.CompareOrdinal(subset, pos, "<!", 0, 2) == 0)
+            {
+                var keywordEnd = pos + 2;
+                while (keywordEnd < subset.Length && char.IsAsciiLetterUpper(subset[keywordEnd]))
+                {
+                    keywordEnd++;
+                }
+
+                var keyword = subset[(pos + 2)..keywordEnd];
+                var end = EndOfDeclaration(subset, keywordEnd);
+                tokens.Clear();
+                Tokenize(subset[keywordEnd..end], 0, tokens);
+                switch (keyword)
+                {
+                    case "ENTITY" when unknown == 0:
+                        this.AddEntity(tokens, baseUri);
+                        break;
+                    case "ATTLIST" when unknown == 0:
+                        this.AddAttributes(tokens);
+                        break;
+                    case "ELEMENT":
+                        this.AddElement(subset[keywordEnd..end].TrimEnd('>'), unknown != 0);
+                        break;
+                }
+
+                pos = end;
+            }
+            else
+            {
+                pos++;
+            }
+        }
+    }
+
+    /// <summary>An entity declaration: <c>name SYSTEM "s" [NDATA n]</c>, <c>name PUBLIC "p" "s" [NDATA n]</c> or <c>name "value"</c>.</summary>
+    private void AddEntity(List<string> tokens, string? baseUri)
+    {
+        // parameter entities (% name) are no unparsed entities and do not bind a general entity name
+        if (tokens.Count < 2 || tokens[0] == "%")
+        {
+            return;
+        }
+
+        var name = tokens[0];
+
+        // the first declaration of an entity is binding (XML 1.0 section 4.2), a parsed one too
+        if (!this.entityNames.Add(name))
+        {
+            return;
+        }
+
+        string? publicId = null;
+        string systemId;
+        int next;
+        if (tokens[1] == "SYSTEM" && tokens.Count >= 3)
+        {
+            systemId = Unquote(tokens[2]);
+            next = 3;
+        }
+        else if (tokens[1] == "PUBLIC" && tokens.Count >= 4)
+        {
+            publicId = Unquote(tokens[2]);
+            systemId = Unquote(tokens[3]);
+            next = 4;
+        }
+        else
+        {
+            return;
+        }
+
+        if (next + 1 < tokens.Count && tokens[next] == "NDATA")
+        {
+            this.unparsedEntities.Add(new DtdUnparsedEntity(name, Resolve(systemId, baseUri), publicId));
+        }
+    }
+
+    /// <summary>An attribute list declaration: the element, then name, type (NOTATION with its group) and default of each attribute.</summary>
+    private void AddAttributes(List<string> tokens)
+    {
+        if (tokens.Count == 0)
+        {
+            return;
+        }
+
+        var element = tokens[0];
+        var i = 1;
+        while (i + 1 < tokens.Count)
+        {
+            var attribute = tokens[i];
+            var type = tokens[i + 1];
+            i += 2;
+            if (type == "NOTATION" && i < tokens.Count)
+            {
+                i++;
+            }
+
+            // the default: #REQUIRED, #IMPLIED, #FIXED "v" or "v"
+            if (i < tokens.Count && tokens[i] == "#FIXED")
+            {
+                i += 2;
+            }
+            else
+            {
+                i++;
+            }
+
+            var kind = type switch
+            {
+                "ID" => XdmIdKind.Id,
+                "IDREF" => XdmIdKind.IdRef,
+                "IDREFS" => XdmIdKind.IdRefs,
+                _ => XdmIdKind.None,
+            };
+            if (kind != XdmIdKind.None)
+            {
+                // the first declaration of an attribute is binding (XML 1.0 section 3.3)
+                this.kinds.TryAdd((element, attribute), kind);
+            }
+        }
+    }
+
+    /// <summary>An element type declaration: whether it has element content (the first declaration counts).</summary>
+    private void AddElement(string declaration, bool unknown)
+    {
+        declaration = declaration.Trim();
+        var nameEnd = 0;
+        while (nameEnd < declaration.Length && !char.IsWhiteSpace(declaration[nameEnd]) && declaration[nameEnd] != '(')
+        {
+            nameEnd++;
+        }
+
+        var name = declaration[..nameEnd];
+        var spec = declaration[nameEnd..].Trim();
+
+        // a parameter entity in the content specification, or a section that may be ignored, leaves it unknown: no element content
+        var isElementContent = !unknown && spec.StartsWith('(') && !spec.Contains("#PCDATA", StringComparison.Ordinal) && !spec.Contains('%');
+        if (name.Length != 0)
+        {
+            this.elementContent.TryAdd(name, isElementContent);
         }
     }
 
@@ -213,44 +327,6 @@ public sealed class DtdAttributeTypes
     /// <param name="element">The qualified name of the element.</param>
     /// <returns>Whether its content is element content.</returns>
     public bool IsElementContent(string element) => this.elementContent.Count != 0 && this.elementContent.GetValueOrDefault(element);
-
-    /// <summary>Reads the element type declarations of a subset: whether each has element content (the first declaration counts).</summary>
-    private void AddElements(string subset)
-    {
-        var pos = 0;
-        while (true)
-        {
-            var start = IndexOfDeclaration(subset, "<!ELEMENT", pos);
-            if (start < 0)
-            {
-                break;
-            }
-
-            var end = subset.IndexOf('>', start);
-            if (end < 0)
-            {
-                break;
-            }
-
-            pos = end + 1;
-            var declaration = subset[(start + "<!ELEMENT".Length)..end].Trim();
-            var nameEnd = 0;
-            while (nameEnd < declaration.Length && !char.IsWhiteSpace(declaration[nameEnd]) && declaration[nameEnd] != '(')
-            {
-                nameEnd++;
-            }
-
-            var name = declaration[..nameEnd];
-            var spec = declaration[nameEnd..].Trim();
-
-            // a parameter entity in the content specification leaves it unknown: no element content then
-            var isElementContent = spec.StartsWith('(') && !spec.Contains("#PCDATA", StringComparison.Ordinal) && !spec.Contains('%');
-            if (name.Length != 0)
-            {
-                this.elementContent.TryAdd(name, isElementContent);
-            }
-        }
-    }
 
     /// <summary>Gets the declared ID kind of an attribute.</summary>
     /// <param name="element">The qualified name of the element.</param>
