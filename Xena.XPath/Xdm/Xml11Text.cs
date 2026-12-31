@@ -164,6 +164,17 @@ internal static partial class Xml11Text
             bytes = buffer.ToArray();
         }
 
+        return Decode(bytes, true);
+    }
+
+    /// <summary>Reads the text of a document of bytes, in the encoding of its byte order mark or its declaration (UTF-8 if neither).</summary>
+    /// <param name="bytes">The bytes of the document.</param>
+    /// <returns>The text, without a byte order mark.</returns>
+    /// <exception cref="XmlException">The declared encoding is unknown.</exception>
+    public static string DecodeAny(byte[] bytes) => Decode(bytes, false)!;
+
+    private static string? Decode(byte[] bytes, bool onlyXml11)
+    {
         // The declaration is ASCII in every encoding of a declared XML 1.1 document but UTF-16 and UTF-32, read by their byte order mark
         Encoding encoding;
         var start = 0;
@@ -171,6 +182,11 @@ internal static partial class Xml11Text
         {
             encoding = bytes[0] == 0xFE ? Encoding.BigEndianUnicode : Encoding.Unicode;
             start = 2;
+        }
+        else if (bytes.Length >= 4 && ((bytes[0] == 0x3C && bytes[1] == 0) || (bytes[0] == 0 && bytes[1] == 0x3C)))
+        {
+            // UTF-16 without a byte order mark, by its first character "<" (XML 1.0 appendix F)
+            encoding = bytes[0] == 0 ? Encoding.BigEndianUnicode : Encoding.Unicode;
         }
         else
         {
@@ -181,7 +197,7 @@ internal static partial class Xml11Text
 
             var head = Encoding.Latin1.GetString(bytes, start, Math.Min(bytes.Length - start, 512));
             var match = Declaration().Match(head);
-            if (!match.Success || match.Groups[1].Value != "1.1")
+            if (onlyXml11 && (!match.Success || match.Groups[1].Value != "1.1"))
             {
                 return null;
             }
@@ -198,7 +214,7 @@ internal static partial class Xml11Text
         }
 
         var text = encoding.GetString(bytes, start, bytes.Length - start);
-        return IsXml11(text) ? text : null;
+        return !onlyXml11 || IsXml11(text) ? text : null;
     }
 
     // Char of XML 1.1 that only a character reference may write: #x1-#x8, #xB-#xC, #xE-#x1F, #x7F-#x84, #x86-#x9F
