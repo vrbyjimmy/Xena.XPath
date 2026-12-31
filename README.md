@@ -1,4 +1,4 @@
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet: v1.0](https://img.shields.io/badge/nuget-v1.1-brightgreen)](https://www.nuget.org/packages/Xena.XPath)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet: Xena.XPath](https://img.shields.io/nuget/v/Xena.XPath?label=Xena.XPath)](https://www.nuget.org/packages/Xena.XPath)
 
 # Xena.XPath
 
