@@ -1,4 +1,4 @@
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet: v1.0](https://img.shields.io/badge/nuget-v1.0-brightgreen)](https://www.nuget.org/packages/Xena.XPath)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0) [![NuGet: v1.0](https://img.shields.io/badge/nuget-v1.1-brightgreen)](https://www.nuget.org/packages/Xena.XPath)
 
 # Xena.XPath
 
@@ -26,7 +26,7 @@
 Xena.XPath needs .NET 11.
 
 ```bash
-dotnet add package Xena.XPath --version 1.0.0
+dotnet add package Xena.XPath --version 1.1.0
 ```
 
 ## Quick start
@@ -99,11 +99,15 @@ Every error of an expression is an `XPathException` with the code of the specifi
 
 ---
 
+## Schema-awareness
+
+The engine validates no document itself. A schema processor plugs in: it compiles schema documents into an `IXdmSchemaSet` (given to the `StaticContext`), implements `IXdmSchemaProvider`, and annotates the nodes it validates by setting `IXdmNode.SchemaType` on elements and attributes, which the typed value, `instance of`, `element(N, T)` and the other kind tests then follow. [Xena.Xsd](https://github.com/vrbyjimmy/Xena.Xsd), the XML Schema 1.0 and 1.1 validator, is that processor; `XdmSchemaSupport` finds it by name when its assembly is present.
+
 ## Conformance
 
 The tests run the [W3C QT3 test suite](https://github.com/w3c/qt3tests) at a fixed commit: **22,087 cases pass, none fails, 9,734 are skipped**. In 9 of the passing cases the engine raises an error, as expected, but with another error code than the suite lists. The skipped cases are for XQuery only, for older versions of XPath only, or need an optional feature the engine does not have:
 
-*   no schema validation or schema import (an own schema can be plugged in through `IXdmSchemaSet`),
+*   no schema validation or schema import in the engine itself (a schema processor plugs in, see [Schema-awareness](#schema-awareness)),
 *   no XSLT processor, so `fn:transform` raises `FOXT0004` unless the host provides one,
 *   no XQuery processor for `fn:load-xquery-module`, and no HTTP access in the tests.
 

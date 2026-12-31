@@ -28,8 +28,23 @@ public interface IXdmNode : IXdmItem
     /// <summary>Gets the raw value of an attribute, text, comment, processing instruction or namespace node (its URI); <c>null</c> of the others.</summary>
     string? Value { get; }
 
-    /// <summary>Gets the type of the node by a schema: none, the engine validates no document against a schema.</summary>
-    XdmSchemaType? SchemaType => null;
+    /// <summary>
+    /// Gets or sets the schema type an element or attribute node was validated against, <c>null</c> if the node was not
+    /// validated. Only elements and attributes accept a value other than <c>null</c>; a schema validator (such as
+    /// Xena.Xsd) sets it.
+    /// </summary>
+    XdmSchemaType? SchemaType
+    {
+        get => null;
+
+        set
+        {
+            if (value != null)
+            {
+                throw new InvalidOperationException("A " + this.Kind + " node has no schema type");
+            }
+        }
+    }
 
     /// <summary>Gets the parent, <c>null</c> of a root.</summary>
     IXdmNode? Parent { get; }

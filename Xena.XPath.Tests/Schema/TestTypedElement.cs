@@ -3,11 +3,12 @@ using Xena.XPath.Xdm;
 
 namespace Xena.XPath.Tests.Schema;
 
-/// <summary>
-/// An element of a schema-validated tree: its schema type is what a validator would have given it
-/// (the nodes of the engine have none, as no validator of the port annotates them).
-/// </summary>
-internal sealed class TestTypedElement(XdmQName name, XdmSchemaType? schemaType) : XdmElementNode(name), IXdmNode
+/// <summary>An element of a schema-validated tree: its schema type is what a validator would have given it.</summary>
+internal sealed class TestTypedElement : XdmElementNode
 {
-    public XdmSchemaType? SchemaType => schemaType;
+    public TestTypedElement(XdmQName name, XdmSchemaType? schemaType)
+        : base(name)
+    {
+        this.SchemaType = schemaType;
+    }
 }

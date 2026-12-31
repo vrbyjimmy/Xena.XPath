@@ -54,9 +54,26 @@ public abstract class XdmNode : IXdmNode
     }
 
     /// <inheritdoc/>
+    public virtual XdmSchemaType? SchemaType
+    {
+        get => null;
+
+        set
+        {
+            if (value != null)
+            {
+                throw new InvalidOperationException("A " + this.Kind + " node has no schema type");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the type annotation: the name of the <see cref="SchemaType"/> if there is one, otherwise the built-in
+    /// annotation stored here, <c>null</c> if none was stored. Setting it is ignored for the getter while a schema type is set.
+    /// </summary>
     public XdmQName? TypeAnnotation
     {
-        get => this.details?.TypeAnnotation;
+        get => this.SchemaType is { } schemaType ? schemaType.Name : this.details?.TypeAnnotation;
 
         set
         {
