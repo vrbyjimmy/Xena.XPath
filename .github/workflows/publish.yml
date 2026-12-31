@@ -1,0 +1,67 @@
+# Publishes the NuGet package to nuget.org when a version tag (v1.2.3) is pushed.
+# Sign-in uses nuget.org trusted publishing: no API key is stored in the repository.
+# The tag must match the <Version> of the package; build and tests must pass first.
+name: Publish
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # lets nuget.org verify this workflow (trusted publishing)
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Test
+        run: dotnet test --configuration Release --no-build
+
+      - name: Pack
+        run: dotnet pack --configuration Release --no-build --output artifacts
+
+      - name: Check the tag matches the package version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          shopt -s nullglob
+          packages=(artifacts/*.nupkg)
+          if [ ${#packages[@]} -eq 0 ]; then
+            echo "::error::No package was made."
+            exit 1
+          fi
+          for package in "${packages[@]}"; do
+            echo "Package: $package"
+            if [[ "$package" != *".$version.nupkg" ]]; then
+              echo "::error::$package does not have the version $version of the tag $GITHUB_REF_NAME."
+              exit 1
+            fi
+          done
+
+      - name: Sign in to nuget.org
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: vrbyjimmy  # nuget.org profile name of the package owner
+
+      - name: Push to nuget.org
+        run: >-
+          dotnet nuget push "artifacts/*.nupkg"
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
