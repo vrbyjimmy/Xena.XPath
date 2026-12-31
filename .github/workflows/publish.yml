@@ -27,11 +27,18 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      - name: Cache downloaded test suites
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xena-tests
+          key: xena-tests-${{ hashFiles('**/Conformance/**/*.cs') }}
+
       - name: Build
         run: dotnet build --configuration Release
 
       - name: Test
-        run: dotnet test --configuration Release --no-build
+        # QT3_CACHE: where the W3C test suite of Xena.XPath is downloaded once (cached above)
+        run: QT3_CACHE="$HOME/.cache/xena-tests" dotnet test --configuration Release --no-build
 
       - name: Pack
         run: dotnet pack --configuration Release --no-build --output artifacts
@@ -46,9 +53,10 @@ jobs:
             exit 1
           fi
           for package in "${packages[@]}"; do
-            echo "Package: $package"
-            if [[ "$package" != *".$version.nupkg" ]]; then
-              echo "::error::$package does not have the version $version of the tag $GITHUB_REF_NAME."
+            packageVersion=$(unzip -p "$package" '*.nuspec' | grep -oP '<version>\K[^<]+')
+            echo "$package: version $packageVersion"
+            if [ "$packageVersion" != "$version" ]; then
+              echo "::error::$package has the version $packageVersion, the tag $GITHUB_REF_NAME says $version."
               exit 1
             fi
           done
@@ -60,8 +68,10 @@ jobs:
           user: vrbyjimmy  # nuget.org profile name of the package owner
 
       - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: >-
           dotnet nuget push "artifacts/*.nupkg"
-          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --api-key "$NUGET_API_KEY"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
