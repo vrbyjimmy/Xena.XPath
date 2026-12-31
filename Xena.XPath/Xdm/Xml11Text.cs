@@ -183,9 +183,9 @@ internal static partial class Xml11Text
             encoding = bytes[0] == 0xFE ? Encoding.BigEndianUnicode : Encoding.Unicode;
             start = 2;
         }
-        else if (bytes.Length >= 4 && ((bytes[0] == 0x3C && bytes[1] == 0 && bytes[2] == 0x3F && bytes[3] == 0) || (bytes[0] == 0 && bytes[1] == 0x3C && bytes[2] == 0 && bytes[3] == 0x3F)))
+        else if (bytes.Length >= 4 && ((bytes[0] == 0x3C && bytes[1] == 0) || (bytes[0] == 0 && bytes[1] == 0x3C)))
         {
-            // UTF-16 without a byte order mark, by its first characters "<?" (XML 1.0 appendix F)
+            // UTF-16 without a byte order mark, by its first character "<" (XML 1.0 appendix F)
             encoding = bytes[0] == 0 ? Encoding.BigEndianUnicode : Encoding.Unicode;
         }
         else

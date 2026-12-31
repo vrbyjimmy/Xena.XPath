@@ -65,6 +65,14 @@ public sealed class FifthEditionNamesTest
         var bytes = Encoding.BigEndianUnicode.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-16\"?><ĳ/>");
 
         Assert.AreEqual("ĳ", XdmParser.Parse(new MemoryStream(bytes)).GetChildAtIndex(0).Name!.LocalName);
+        Assert.AreEqual("ĳ", XdmParser.Parse(new MemoryStream(Encoding.Unicode.GetBytes("<ĳ>x</ĳ>"))).GetChildAtIndex(0).Name!.LocalName);
+    }
+
+    [TestMethod]
+    public void AReferenceWrittenInTwoStepsIsNoSubstitute()
+    {
+        // the entity's replacement text forms the reference of the first ideograph, which the text does not show: no retry
+        Assert.ThrowsExactly<XmlException>(() => XdmParser.Parse("<!DOCTYPE a [<!ENTITY e '&#38;#x4E00;'>]><a ĳ='1'>&e;</a>"));
     }
 
     [TestMethod]

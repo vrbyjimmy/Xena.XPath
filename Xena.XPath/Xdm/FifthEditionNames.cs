@@ -28,6 +28,11 @@ internal sealed class FifthEditionNames
     public static FifthEditionNames? Of(string text, out string mapped)
     {
         mapped = text;
+        if (WritesAReferenceInTwoSteps(text))
+        {
+            return null;
+        }
+
         var ret = new FifthEditionNames();
         HashSet<char>? present = null;
         var next = '\u4E00';
@@ -74,6 +79,12 @@ internal sealed class FifthEditionNames
     // A character the fifth edition allows in a name, or first in one, and the fourth does not
     private static bool RefusedByTheFourthEdition(char c) =>
         (XmlNames.IsNCNameChar(c) && !XmlConvert.IsNCNameChar(c)) || (XmlNames.IsNCNameStartChar(c) && !XmlConvert.IsStartNCNameChar(c));
+
+    // An escaped ampersand before "#" may form a character reference in the replacement text of an entity, whose character the text
+    // does not show: no substitute is then safe
+    private static bool WritesAReferenceInTwoSteps(string text) =>
+        text.Contains("&#38;#", StringComparison.Ordinal) || text.Contains("&#x26;#", StringComparison.OrdinalIgnoreCase)
+        || text.Contains("&amp;#", StringComparison.Ordinal);
 
     // The characters of a text and those its character references write, which a substitute must be none of
     private static HashSet<char> CharactersOf(string text)
