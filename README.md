@@ -26,7 +26,7 @@
 Xena.XPath needs .NET 11.
 
 ```bash
-dotnet add package Xena.XPath --version 1.1.0
+dotnet add package Xena.XPath --version 1.2.0
 ```
 
 ## Quick start
@@ -92,6 +92,8 @@ var library = FunctionLibrary.CreateDefault().Register("urn:my", "shout", "(xs:s
 var context = new StaticContext().SetFunctionLibrary(library).DeclareNamespace("my", "urn:my");
 var xpath = XPathCompiler.Compile("my:shout('hello')", context); // HELLO
 ```
+
+A host function is called in every evaluation. When the function is a method of an object that implements `IXPathFunctionTraits`, it can say more of itself: `IsDeterministic` (the same arguments give the same result, so a call may be memoised within an evaluation), `IsRunIndependent` (the result does not depend on the evaluation either, so a call of constant arguments is kept for all evaluations of the compiled expression with the same implicit timezone and default language) and `ExplainKind` (the name that `Explain()` shows for it).
 
 ### Errors
 

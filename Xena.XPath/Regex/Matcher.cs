@@ -25,6 +25,17 @@ public sealed class Matcher
         return this.match.Success;
     }
 
+    /// <summary>Finds the next match that starts at or after an index (the matcher is reset first, as <c>find(int)</c> of Java).</summary>
+    /// <param name="start">The index of the input to search from.</param>
+    /// <returns>Whether there is one.</returns>
+    public bool Find(int start)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, this.input.Length);
+        this.match = this.regex.Match(this.input, start);
+        return this.match.Success;
+    }
+
     /// <summary>Gets where a group of the current match starts, -1 if it took no part.</summary>
     /// <param name="group">The group of .NET, 0 for the whole match.</param>
     /// <returns>The index.</returns>
