@@ -35,7 +35,7 @@ public static class XdmParser
         settings.XmlResolver = entityResolver;
         using var reader = XmlReader.Create(new StringReader(xml), settings, documentUri);
 
-        return Parse(reader, recordLocations, documentUri);
+        return Parse(reader, recordLocations, documentUri, entityResolver);
     }
 
     /// <summary>Parses a document of a stream (which stays open).</summary>
@@ -80,6 +80,20 @@ public static class XdmParser
     /// <param name="documentUri">The URI of the document, may be <c>null</c>.</param>
     /// <returns>The document node.</returns>
     public static IXdmNode Parse(XmlReader reader, bool recordLocations = false, string? documentUri = null)
+        => Parse(reader, recordLocations, documentUri, null);
+
+    /// <summary>
+    /// Builds the tree of what a reader reads, as <see cref="Parse(XmlReader, bool, string?)"/>, and reads the ID attribute types and
+    /// unparsed entities that the external DTD subset declares through a resolver (XmlReader reports neither).
+    /// </summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="recordLocations">Whether the nodes keep their line and column (when the reader knows them).</param>
+    /// <param name="documentUri">The URI of the document, may be <c>null</c>.</param>
+    /// <param name="dtdResolver">
+    /// The resolver of the external DTD subset (give the one the reader loads it with); <c>null</c> reads only the internal subset.
+    /// </param>
+    /// <returns>The document node.</returns>
+    public static IXdmNode Parse(XmlReader reader, bool recordLocations, string? documentUri, XmlResolver? dtdResolver)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
@@ -92,10 +106,10 @@ public static class XdmParser
 
             using var subtree = reader.ReadSubtree();
 
-            return Parse(subtree, recordLocations, documentUri ?? (string.IsNullOrEmpty(reader.BaseURI) ? null : reader.BaseURI));
+            return Parse(subtree, recordLocations, documentUri ?? (string.IsNullOrEmpty(reader.BaseURI) ? null : reader.BaseURI), dtdResolver);
         }
 
-        return Build(reader, recordLocations, documentUri, null);
+        return Build(reader, recordLocations, documentUri, null, dtdResolver);
     }
 
     /// <summary>
@@ -120,10 +134,53 @@ public static class XdmParser
         settings.XmlResolver = entityResolver;
         using var reader = XmlReader.Create(text, settings);
 
-        return Build(reader, recordLocations, documentUri, new NamespaceScopes(placeholders, xml10.Length + MaxCharactersFromEntities));
+        return Build(reader, recordLocations, documentUri, new NamespaceScopes(placeholders, xml10.Length + MaxCharactersFromEntities), entityResolver);
     }
 
-    private static IXdmNode Build(XmlReader reader, bool recordLocations, string? documentUri, NamespaceScopes? scopes)
+    /// <summary>
+    /// The system identifier of the external entity the reader is in, <c>null</c> in the document entity (whose base URI is the one
+    /// of the first node asked for).
+    /// </summary>
+    private static string? EntitySystemId(XmlReader reader, ref string? documentBase)
+    {
+        var baseUri = reader.BaseURI;
+        documentBase ??= baseUri;
+        return string.IsNullOrEmpty(baseUri) || baseUri == documentBase ? null : baseUri;
+    }
+
+    /// <summary>The declarations of the DTD the reader is on: its internal subset and, with a resolver, its external subset.</summary>
+    private static DtdAttributeTypes ReadDtd(XmlReader reader, string? documentUri, XmlResolver? dtdResolver)
+    {
+        var baseUri = string.IsNullOrEmpty(reader.BaseURI) ? documentUri : reader.BaseURI;
+        var systemId = reader.GetAttribute("SYSTEM");
+        string? external = null;
+        string? externalUri = null;
+        if (dtdResolver != null && !string.IsNullOrEmpty(systemId))
+        {
+            try
+            {
+                var uri = dtdResolver.ResolveUri(string.IsNullOrEmpty(baseUri) ? null : new Uri(baseUri, UriKind.RelativeOrAbsolute), systemId);
+                if (dtdResolver.GetEntity(uri, null, typeof(Stream)) is Stream stream)
+                {
+                    using (stream)
+                    using (var text = new StreamReader(stream, detectEncodingFromByteOrderMarks: true))
+                    {
+                        external = text.ReadToEnd();
+                    }
+
+                    externalUri = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException or UriFormatException or System.Net.WebException or NotSupportedException)
+            {
+                // the reader itself reports an external subset it can not read
+            }
+        }
+
+        return DtdAttributeTypes.Parse(reader.Value, baseUri, external, externalUri);
+    }
+
+    private static IXdmNode Build(XmlReader reader, bool recordLocations, string? documentUri, NamespaceScopes? scopes, XmlResolver? dtdResolver)
     {
         var builder = new XdmTreeBuilder(recordLocations);
 
@@ -137,11 +194,22 @@ public static class XdmParser
         var attributes = new List<XdmTreeBuilderAttribute>();
         var dtd = DtdAttributeTypes.Parse(null);
 
+        // the base URI of the document entity: a node whose reader reports another one is in an external entity (its base URI)
+        string? documentBase = null;
+
+        // for each open element whether the DTD declares element content: its whitespace is element content whitespace, no text
+        var elementContent = new Stack<bool>();
+
         while (reader.Read())
         {
             switch (reader.NodeType)
             {
                 case XmlNodeType.Element when scopes != null:
+                    if (!reader.IsEmptyElement)
+                    {
+                        elementContent.Push(dtd.IsElementContent(reader.Name));
+                    }
+
                     BuildElementOfNames(reader, builder, scopes, attributes, dtd);
                     break;
 
@@ -172,22 +240,31 @@ public static class XdmParser
                         reader.MoveToElement();
                     }
 
-                    builder.StartElement(uri, localName, qualifiedName, attributes);
+                    builder.StartElement(uri, localName, qualifiedName, attributes, EntitySystemId(reader, ref documentBase));
 
                     if (empty)
                     {
                         builder.EndElement();
                     }
+                    else
+                    {
+                        elementContent.Push(dtd.IsElementContent(qualifiedName));
+                    }
 
                     break;
 
                 case XmlNodeType.EndElement:
+                    elementContent.TryPop(out _);
                     scopes?.Pop();
                     builder.EndElement();
                     break;
 
                 case XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when reader.Depth == 0:
                     // whitespace outside the document element is no node (XDM: a document has no text children of it)
+                    break;
+
+                case XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when elementContent.TryPeek(out var inElementContent) && inElementContent:
+                    // element content whitespace (an element the DTD declares with element content) is no text node (XDM 3.1 section 6.7.3)
                     break;
 
                 case XmlNodeType.Text:
@@ -198,7 +275,12 @@ public static class XdmParser
                     break;
 
                 case XmlNodeType.DocumentType:
-                    dtd = DtdAttributeTypes.Parse(reader.Value);
+                    dtd = ReadDtd(reader, documentUri, dtdResolver);
+                    foreach (var entity in dtd.UnparsedEntities)
+                    {
+                        builder.UnparsedEntityDecl(entity.Name, entity.PublicId, entity.SystemId);
+                    }
+
                     break;
 
                 case XmlNodeType.EntityReference:
@@ -213,7 +295,7 @@ public static class XdmParser
                     break;
 
                 case XmlNodeType.ProcessingInstruction:
-                    builder.ProcessingInstruction(reader.Name, reader.Value);
+                    builder.ProcessingInstruction(reader.Name, reader.Value, EntitySystemId(reader, ref documentBase));
                     break;
 
                 default:

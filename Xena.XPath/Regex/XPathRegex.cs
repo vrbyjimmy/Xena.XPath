@@ -134,13 +134,56 @@ public sealed class XPathRegex
     /// <param name="ctx">The dynamic context (unused: a match is limited by <see cref="MatchTimeout"/>).</param>
     /// <param name="input">The input.</param>
     /// <returns>The matcher.</returns>
-    public Matcher Matcher(DynamicContext ctx, string input) => new(this.RegexFor(input), input);
+    public Matcher Matcher(DynamicContext ctx, string input)
+    {
+        var regex = this.RegexFor(input);
+        var forLong = ForLongInput(regex, input);
+        return forLong == regex ? new(regex, input) : new(forLong, input, regex);
+    }
 
     /// <summary>Gets whether the expression matches anywhere in an input.</summary>
     /// <param name="ctx">The dynamic context.</param>
     /// <param name="input">The input.</param>
     /// <returns>Whether it does.</returns>
-    public bool Matches(DynamicContext ctx, string input) => WithStackFallback(() => this.RegexFor(input).IsMatch(input));
+    public bool Matches(DynamicContext ctx, string input) => WithStackFallback(() =>
+    {
+        var regex = this.RegexFor(input);
+        var forLong = ForLongInput(regex, input);
+        if (forLong != regex)
+        {
+            try
+            {
+                return forLong.IsMatch(input);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // too complex for the backtracking engine: the one without backtracking decides
+            }
+        }
+
+        return regex.IsMatch(input);
+    });
+
+    /// <summary>
+    /// The input length from which an expression without backtracking is run by the backtracking engine first (and without
+    /// backtracking only when that runs longer than <see cref="MatchTimeout"/>): the engine without backtracking of .NET loses
+    /// matches on long inputs once its automaton has grown large (a run of 65,534 supplementary code points of one class came out
+    /// as two matches; on all 1.1 million code points <c>\P{IsBasicLatin}+</c> found none).
+    /// </summary>
+    internal const int LongInput = 16_384;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NetRegex, NetRegex> Backtracking = [];
+
+    /// <summary>The expression to run first on an input: the backtracking form of one without backtracking for a long input.</summary>
+    private static NetRegex ForLongInput(NetRegex regex, string input)
+    {
+        if (input.Length < LongInput || (regex.Options & RegexOptions.NonBacktracking) == 0)
+        {
+            return regex;
+        }
+
+        return Backtracking.GetValue(regex, x => new NetRegex(x.ToString(), x.Options & ~RegexOptions.NonBacktracking, x.MatchTimeout));
+    }
 
     /// <summary>Gets the expression to match an input with: the one without backtracking where it is exact.</summary>
     /// <param name="input">The input.</param>

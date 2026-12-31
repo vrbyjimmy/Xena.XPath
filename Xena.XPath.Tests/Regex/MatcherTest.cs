@@ -54,4 +54,59 @@ public sealed class MatcherTest
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => matcher.Find(-1));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => matcher.Find(3));
     }
+    /// <summary>
+    /// A long input is matched by the backtracking engine: the engine of .NET without backtracking found no match of
+    /// <c>\P{IsBasicLatin}+</c> in all code points and split a run of one class of supplementary code points in two.
+    /// </summary>
+    [TestMethod]
+    public void LongInputsKeepTheirMatches()
+    {
+        var all = new System.Text.StringBuilder();
+        foreach (var (from, to) in new[] { (9, 10), (13, 13), (32, 0xD7FF), (0xE000, 0xFFFD), (0x10000, 0x10FFFF) })
+        {
+            for (var cp = from; cp <= to; cp++)
+            {
+                all.Append(char.ConvertFromUtf32(cp));
+            }
+        }
+
+        var input = all.ToString();
+        var matcher = Create("\\P{IsBasicLatin}+", input);
+        Assert.IsTrue(matcher.Find());
+        Assert.AreEqual(0x80 - 0x20 + 3, matcher.Start());
+        Assert.AreEqual(input.Length, matcher.End());
+        Assert.IsFalse(matcher.Find());
+
+        var privateUse = new System.Text.StringBuilder();
+        for (var cp = 0xF0000; cp <= 0xFFFFD; cp++)
+        {
+            privateUse.Append(char.ConvertFromUtf32(cp));
+        }
+
+        matcher = Create("\\p{Co}+", privateUse.ToString());
+        Assert.IsTrue(matcher.Find());
+        Assert.AreEqual(privateUse.Length, matcher.End());
+        Assert.IsFalse(matcher.Find());
+        Assert.IsTrue(XPathRegex.Compile("^\\p{Co}+$", null).Matches(new DynamicContext(new StaticContext()), privateUse.ToString()));
+    }
+
+    /// <summary>An expression too complex for the backtracking engine on a long input is matched without backtracking.</summary>
+    [TestMethod]
+    [DoNotParallelize]
+    public void LongInputsFallBackWithoutBacktracking()
+    {
+        var saved = XPathRegex.MatchTimeout;
+        try
+        {
+            XPathRegex.MatchTimeout = TimeSpan.FromMilliseconds(200);
+            var input = new string('a', XPathRegex.LongInput + 40);
+            var matcher = Create("(a|aa)*c", input);
+            Assert.IsFalse(matcher.Find());
+            Assert.IsFalse(XPathRegex.Compile("(a|aa)*c", null).Matches(new DynamicContext(new StaticContext()), input));
+        }
+        finally
+        {
+            XPathRegex.MatchTimeout = saved;
+        }
+    }
 }
