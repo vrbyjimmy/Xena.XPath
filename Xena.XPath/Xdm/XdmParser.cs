@@ -26,17 +26,15 @@ public static class XdmParser
         ArgumentNullException.ThrowIfNull(xml);
 
         xml = XmlDeclarationText.Apply(xml);
-        if (Xml11Text.IsXml11(xml))
+        try
         {
-            var xml10 = Xml11Text.ToXml10(xml, out var placeholders);
-            return ParseXml11(xml10, placeholders, recordLocations, documentUri, entityResolver);
+            return ParseText(xml, null, recordLocations, documentUri, entityResolver);
         }
-
-        var settings = ReaderSettings;
-        settings.XmlResolver = entityResolver;
-        using var reader = XmlReader.Create(new StringReader(xml), settings, documentUri);
-
-        return Parse(reader, recordLocations, documentUri, entityResolver);
+        catch (XmlException) when (FifthEditionNames.Of(xml, out var mapped) is { } names)
+        {
+            // A name of XML 1.0 fifth edition the reader of System.Xml refuses: read again, its characters substituted
+            return ParseText(mapped, names, recordLocations, documentUri, entityResolver);
+        }
     }
 
     /// <summary>Parses a document of a stream (which stays open).</summary>
@@ -54,9 +52,37 @@ public static class XdmParser
         }
 
         XmlDeclarationText.Apply(bytes);
-        using var reader = XmlReader.Create(new MemoryStream(bytes), ReaderSettings);
+        try
+        {
+            using var reader = XmlReader.Create(new MemoryStream(bytes), ReaderSettings);
 
-        return Parse(reader, recordLocations, documentUri);
+            return Parse(reader, recordLocations, documentUri);
+        }
+        catch (XmlException) when (FifthEditionNames.Of(Xml11Text.DecodeAny(bytes), out _) is not null)
+        {
+            // A name of XML 1.0 fifth edition the reader of System.Xml refuses: read as text, its characters substituted
+            return Parse(Xml11Text.DecodeAny(bytes), recordLocations, documentUri);
+        }
+    }
+
+    private static IXdmNode ParseText(string xml, FifthEditionNames? names, bool recordLocations, string? documentUri, XmlResolver? entityResolver)
+    {
+        if (Xml11Text.IsXml11(xml))
+        {
+            var xml10 = Xml11Text.ToXml10(xml, out var placeholders);
+            return ParseXml11(xml10, placeholders, names, recordLocations, documentUri, entityResolver);
+        }
+
+        var settings = ReaderSettings;
+        settings.XmlResolver = entityResolver;
+        using var reader = XmlReader.Create(new StringReader(xml), settings, documentUri);
+        if (names == null)
+        {
+            return Parse(reader, recordLocations, documentUri, entityResolver);
+        }
+
+        using var restoring = new RestoringXmlReader(reader, names);
+        return Parse(restoring, recordLocations, documentUri, entityResolver);
     }
 
     /// <summary>Copies a document of LINQ to XML.</summary>
@@ -120,7 +146,7 @@ public static class XdmParser
     /// control characters XML 1.1 allows as their placeholders (<see cref="Xml11Text.Restore"/>) and is limited as
     /// <see cref="ReaderSettings"/>.
     /// </summary>
-    private static IXdmNode ParseXml11(string xml10, char placeholders, bool recordLocations, string? documentUri, XmlResolver? entityResolver)
+    private static IXdmNode ParseXml11(string xml10, char placeholders, FifthEditionNames? names, bool recordLocations, string? documentUri, XmlResolver? entityResolver)
     {
         using var text = new XmlTextReader(documentUri ?? string.Empty, new StringReader(xml10))
         {
@@ -134,8 +160,9 @@ public static class XdmParser
         var settings = ReaderSettings;
         settings.XmlResolver = entityResolver;
         using var reader = XmlReader.Create(text, settings);
+        using var restoring = names == null ? null : new RestoringXmlReader(reader, names);
 
-        return Build(reader, recordLocations, documentUri, new NamespaceScopes(placeholders, xml10.Length + MaxCharactersFromEntities), entityResolver);
+        return Build(restoring ?? reader, recordLocations, documentUri, new NamespaceScopes(placeholders, xml10.Length + MaxCharactersFromEntities), entityResolver);
     }
 
     /// <summary>
