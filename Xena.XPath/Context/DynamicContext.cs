@@ -112,11 +112,17 @@ public sealed class DynamicContext
                 this.value = value;
                 return value;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (Fail(ex))
             {
-                this.failure = ex;
+                // Not reached: the filter keeps the failure and lets it pass (see VariableFrame.AbstractLazyValue)
                 throw;
             }
+        }
+
+        private bool Fail(Exception ex)
+        {
+            this.failure = ex;
+            return false;
         }
     }
 

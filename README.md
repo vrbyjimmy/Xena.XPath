@@ -26,7 +26,7 @@
 Xena.XPath needs .NET 11.
 
 ```bash
-dotnet add package Xena.XPath --version 1.3.0
+dotnet add package Xena.XPath --version 1.3.1
 ```
 
 ## Quick start

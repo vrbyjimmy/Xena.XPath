@@ -69,9 +69,10 @@ public sealed class VariableFrame
                 this.value = value;
                 return value;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (Fail(ex))
             {
-                this.failure = ex;
+                // Not reached: the filter keeps the failure and lets it pass. Caught and thrown again here, it would be
+                // thrown on top of the stack of the first throw, at every level of a deep chain of variables
                 throw;
             }
             finally
@@ -79,6 +80,12 @@ public sealed class VariableFrame
                 this.state = StateDone;
                 OnComputed();
             }
+        }
+
+        private bool Fail(Exception ex)
+        {
+            this.failure = ex;
+            return false;
         }
     }
 
