@@ -30,6 +30,24 @@ public sealed class XdmDocumentOrderTests
     }
 
     [TestMethod]
+    public void DocumentOrderAssigned()
+    {
+        var doc = Parse("<r xmlns:p='urn:p' a='1'><x/></r>");
+        IXdmNode r = doc.GetChildAtIndex(0);
+        Assert.IsTrue(doc.IsDocumentOrderAssigned);
+        Assert.IsTrue(r.IsDocumentOrderAssigned);
+        Assert.IsTrue(r.GetAttributeAtIndex(0).IsDocumentOrderAssigned);
+        Assert.IsFalse(IXdmNode.CreateElement(X).IsDocumentOrderAssigned);
+
+        // a structural change takes the numbering away until it is assigned again
+        r.AppendChild(IXdmNode.CreateElement(X));
+        Assert.IsFalse(r.IsDocumentOrderAssigned);
+        Assert.IsFalse(r.GetChildAtIndex(1).IsDocumentOrderAssigned);
+        doc.AssignDocumentOrder();
+        Assert.IsTrue(r.GetChildAtIndex(1).IsDocumentOrderAssigned);
+    }
+
+    [TestMethod]
     public void EndOrder()
     {
         var doc = Parse("<r a='1'><x b='2'><y/></x><x c='3'/>t<z/></r>");
