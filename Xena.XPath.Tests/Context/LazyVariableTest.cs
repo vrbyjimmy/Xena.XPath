@@ -56,7 +56,6 @@ public sealed class LazyVariableTest
         Assert.ThrowsExactly<XPathException>(() => unbound.Get(slot.Index));
     }
 
-    /// <summary>A lazy value that counts how often it is computed.</summary>
     /// <summary>
     /// A failure at the end of a deep chain of variables passes them all: each kept it by catching it and throwing it
     /// again, which ran on top of the stack of the first throw and overflowed it.
@@ -82,9 +81,9 @@ public sealed class LazyVariableTest
                 {
                     Chain(depth).Get(slot.Index);
                 }
-                catch (XPathException ex)
+                catch (Exception ex)
                 {
-                    code = ex.Code;
+                    code = ex is XPathException xp ? xp.Code : ex.GetType().Name;
                 }
             },
             16 * 1024 * 1024);
@@ -93,6 +92,7 @@ public sealed class LazyVariableTest
         Assert.AreEqual("FOER0000", code);
     }
 
+    /// <summary>A lazy value that counts how often it is computed.</summary>
     private sealed class CountingValue(Func<VariableFrame, XdmSequence> compute) : VariableFrame.AbstractLazyValue
     {
         public int Computed { get; private set; }
