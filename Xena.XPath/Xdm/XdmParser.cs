@@ -24,6 +24,7 @@ public static class XdmParser
     {
         ArgumentNullException.ThrowIfNull(xml);
 
+        xml = XmlDeclarationText.Apply(xml);
         if (Xml11Text.IsXml11(xml))
         {
             var xml10 = Xml11Text.ToXml10(xml, out var placeholders);
@@ -51,6 +52,7 @@ public static class XdmParser
             return Parse(xml11, recordLocations, documentUri);
         }
 
+        XmlDeclarationText.Apply(bytes);
         using var reader = XmlReader.Create(new MemoryStream(bytes), ReaderSettings);
 
         return Parse(reader, recordLocations, documentUri);

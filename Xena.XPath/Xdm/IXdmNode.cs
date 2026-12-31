@@ -88,6 +88,11 @@ public interface IXdmNode : IXdmItem
     /// <summary>Gets the position of the node in document order within its tree (attributes after their element, namespace nodes not numbered).</summary>
     int Order { get; }
 
+    /// <summary>Gets a value indicating whether the tree of this node is numbered in document order, so that reading the order writes nothing to it.
+    /// Trees of <see cref="XdmParser"/> and <see cref="XdmTreeBuilder"/> are numbered as built; a structural change removes the numbering until
+    /// <see cref="AssignDocumentOrder()"/> is called again. Always false for a namespace node.</summary>
+    bool IsDocumentOrderAssigned => false;
+
     /// <summary>Gets the order of the last node of the subtree of this node.</summary>
     int EndOrder => this.Order;
 
