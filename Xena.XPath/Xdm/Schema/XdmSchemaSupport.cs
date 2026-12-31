@@ -18,7 +18,10 @@ public static class XdmSchemaSupport
     /// <summary>Gets the name of the type of the schema processor, <c>null</c> if none is available.</summary>
     public static string? ProviderName => Provider?.GetType().Name;
 
-    /// <summary>Compile schema documents into a schema set.</summary>
+    /// <summary>
+    /// Compile schema documents into a schema set. The documents they reference are read from local files; for schema
+    /// documents you do not trust, use <see cref="Compile(IReadOnlyList{XdmSchemaSource}, bool)"/> with <c>false</c>.
+    /// </summary>
     /// <param name="sources">The schema documents. May be empty for the built-in types only.</param>
     /// <returns>The compiled schema set.</returns>
     /// <exception cref="XdmSchemaException">The documents cannot be read or are not a valid schema.</exception>
