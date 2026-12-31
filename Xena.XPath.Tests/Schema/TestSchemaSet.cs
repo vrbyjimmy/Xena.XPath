@@ -33,6 +33,8 @@ internal sealed class TestSchemaSet : IXdmSchemaSet
 
     public static readonly TestTypeDefinition SmallOrDate = TestTypeDefinition.Union(Name("smallOrDate"), Small, Date);
 
+    public static readonly TestTypeDefinition FacetedSmallOrDate = TestTypeDefinition.FacetedUnion(Name("facetedSmallOrDate"), Small, Date);
+
     public static readonly TestTypeDefinition SmallsOrDate = TestTypeDefinition.Union(Name("smallsOrDate"), Smalls, Date);
 
     public static readonly TestTypeDefinition Code = TestTypeDefinition.Restriction(Name("code"), TestTypeDefinition.Builtin("QName"), v => true);
@@ -57,7 +59,7 @@ internal sealed class TestSchemaSet : IXdmSchemaSet
 
     public TestSchemaSet()
     {
-        foreach (var type in new[] { Small, Tiny, Smalls, SmallOrDate, SmallsOrDate, Code, Note, Untyped, Priced, Box, Text, Empty })
+        foreach (var type in new[] { Small, Tiny, Smalls, SmallOrDate, FacetedSmallOrDate, SmallsOrDate, Code, Note, Untyped, Priced, Box, Text, Empty })
             this.types.Add(type.Name!, type);
         var item = new TestElementDeclaration(Name("item"), Small, true);
         var part = new TestElementDeclaration(Name("part"), Tiny);

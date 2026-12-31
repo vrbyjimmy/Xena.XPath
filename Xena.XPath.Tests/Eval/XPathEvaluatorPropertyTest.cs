@@ -724,9 +724,23 @@ public sealed class XPathEvaluatorPropertyTest
                                                                               StringPredicates.Length].Replace("{V}", StringValues[choice[2]
                                                                                                                                                                                                                                                                          %
                                                                                                                                                                                                                                                                             StringValues.Length]);
-                                                                          // The reference has another shape, so it takes the generic evaluation
-                                                                          this.helper.AssertEquivalent(candidates + "[" + pred + "]", candidates + "[if (exists(.)) then (" + pred + ") else ()]", doc, v, w);
+                                                                          // The reference has another shape, so it takes the generic evaluation; boolean()
+                                                                          // keeps it a boolean predicate, so "//" visits the candidates in the same order
+                                                                          // (descendant::, see FuseSlashSlash) and the first error is the same one
+                                                                          this.helper.AssertEquivalent(candidates + "[" + pred + "]", candidates + "[boolean(if (exists(.)) then (" + pred + ") else ())]", doc, v, w);
                                                                       });
+    }
+
+    /// <summary>
+    /// The reference of TestStringPredicates visits the candidates of "//" in the order of the string
+    /// predicate: with two different errors in the document (an empty untyped value cast to a number
+    /// and a comment compared with a number), both raise the first one in document order.
+    /// </summary>
+    [TestMethod]
+    public void TestStringPredicateReferenceOrder()
+    {
+        var doc = XPathPropertyTestHelper.Parse("<a xmlns:p=\"urn:p\"><a xmlns=\"urn:d\">2<a xmlns=\"urn:d\"><!--c--></a></a><!--c--></a>");
+        this.helper.AssertEquivalent("//node()[. = 1]", "//node()[boolean(if (exists(.)) then (. = 1) else ())]", doc, XdmSequence.Empty, XdmSequence.Empty);
     }
 
     /// <summary>

@@ -26,7 +26,7 @@
 Xena.XPath needs .NET 11.
 
 ```bash
-dotnet add package Xena.XPath --version 1.3.1
+dotnet add package Xena.XPath --version 1.4.0
 ```
 
 ## Quick start
@@ -104,6 +104,34 @@ Every error of an expression is an `XPathException` with the code of the specifi
 ## Schema-awareness
 
 The engine validates no document itself. A schema processor plugs in: it compiles schema documents into an `IXdmSchemaSet` (given to the `StaticContext`), implements `IXdmSchemaProvider`, and annotates the nodes it validates by setting `IXdmNode.SchemaType` on elements and attributes, which the typed value, `instance of`, `element(N, T)` and the other kind tests then follow. [Xena.Xsd](https://github.com/vrbyjimmy/Xena.Xsd), the XML Schema 1.0 and 1.1 validator, is that processor; `XdmSchemaSupport` finds it by name when its assembly is present.
+
+## Streaming
+
+Two building blocks let an XSLT processor (or your own code) work through documents larger than memory:
+
+*   `XdmStreamReader` reads a document as a series of events (`Enter` and `Exit` of an element, a `Leaf` for text, a comment or a processing instruction) and builds only the open branch of the tree. A node that is done can be dropped (`Drop`), an element skipped with its subtree (`SkipSubtree`), and the nodes keep their document order, base URIs, ID attributes and unparsed entities as `XdmParser` makes them. A document that needs an external parsed entity, an external DTD subset or XML 1.1 throws `XdmStreamUnsupportedException`, so the caller can fall back to `XdmParser`.
+*   `XPathStreamabilityAnalyzer` decides the posture and sweep of an expression over a streamed context item by the rules of XSLT 3.0 section 19 (`Motionless`, `Consuming` or `FreeRanging`), with the construct and the reason of a refusal.
+
+```csharp
+using Xena.XPath;
+using Xena.XPath.Context;
+using Xena.XPath.Xdm;
+
+using var reader = XdmStreamReader.OpenFile("big.xml");
+var count = 0;
+XdmStreamReader.Event e;
+while ((e = reader.Next()) != XdmStreamReader.Event.End)
+{
+    if (e == XdmStreamReader.Event.Exit && reader.Node.Name?.LocalName == "Invoice")
+    {
+        count++;
+        reader.Drop(reader.Node);   // keep memory flat
+    }
+}
+
+var verdict = new XPathStreamabilityAnalyzer().Analyze("sum(Line/Amount)", new StaticContext()).Verdict;
+// StreamabilityVerdict.Consuming
+```
 
 ## Conformance
 

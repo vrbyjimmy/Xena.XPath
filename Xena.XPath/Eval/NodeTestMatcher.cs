@@ -93,7 +93,9 @@ public sealed class NodeTestMatcher
 
     private static bool IsPureUnion(IXdmTypeDefinition type)
     {
-        if (type.Variety != XdmSimpleVariety.Union)
+        // A union with facets, also those of a union it restricts, is no pure union type
+        // (XPath 3.1 section 2.5.6.1): a member escapes the facets
+        if (type.Variety != XdmSimpleVariety.Union || type.HasUnionFacets)
             return false;
         foreach (var member in type.MemberTypes)
             if (member.Variety != XdmSimpleVariety.Atomic && !IsPureUnion(member))

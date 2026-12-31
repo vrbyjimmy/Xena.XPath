@@ -34,6 +34,8 @@ internal sealed class TestTypeDefinition : IXdmTypeDefinition
 
     public List<IXdmTypeDefinition> MemberTypes { get; private init; } = [];
 
+    public bool HasUnionFacets { get; private init; }
+
     public XdmQName? BuiltinAtomicType { get; private init; }
 
     public IXdmTypeDefinition? BaseType { get; private init; }
@@ -67,6 +69,12 @@ internal sealed class TestTypeDefinition : IXdmTypeDefinition
     public static TestTypeDefinition Union(XdmQName name, params TestTypeDefinition[] members)
     {
         return new TestTypeDefinition(name) { Variety = XdmSimpleVariety.Union, MemberTypes = [.. members] };
+    }
+
+    /// <summary>A union type with facets of its own (a pattern or an enumeration): no pure union type.</summary>
+    public static TestTypeDefinition FacetedUnion(XdmQName name, params TestTypeDefinition[] members)
+    {
+        return new TestTypeDefinition(name) { Variety = XdmSimpleVariety.Union, MemberTypes = [.. members], HasUnionFacets = true };
     }
 
     /// <summary>A complex type; one of simple content has the given simple type as its content.</summary>
