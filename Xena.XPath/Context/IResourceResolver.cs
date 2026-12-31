@@ -47,6 +47,25 @@ public interface IResourceResolver
     }
 
     /// <summary>Resolve a text resource and decode it.</summary>
+    /// <summary>
+    /// Open a document for streamed processing (XSLT 3.0 section 19), with the parser settings <see cref="ResolveDocument"/> would
+    /// use and without node locations (no streamed path reads them). The default implementation streams nothing, and the document is
+    /// then read in full by <see cref="ResolveDocument"/>.
+    /// </summary>
+    /// <param name="uri">The URI of the document, without fragment identifier.</param>
+    /// <param name="stripWhitespace">
+    /// The element names whose whitespace-only text children are to be removed while reading (xsl:strip-space), or <c>null</c>;
+    /// pass it to <see cref="XdmStreamReader.Open(Stream, string?, Func{XdmQName, bool}?, bool, bool)"/>.
+    /// </param>
+    /// <returns>The open reader (the caller disposes it), or <c>null</c> if this resolver does not stream the document.</returns>
+    /// <exception cref="System.Xml.XmlException">
+    /// The document cannot be read; an <see cref="XdmStreamUnsupportedException"/> means it is to be read in full instead.
+    /// </exception>
+    XdmStreamReader? OpenDocumentStream(ResourceUri uri, Func<XdmQName, bool>? stripWhitespace)
+    {
+        return null;
+    }
+
     string? ResolveText(ResourceUri uri, string? encoding);
 
     /// <summary>

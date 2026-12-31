@@ -13,11 +13,15 @@ public sealed class DtdAttributeTypes
     private readonly List<DtdUnparsedEntity> unparsedEntities = [];
 
     private readonly HashSet<string> entityNames = [];
+    private readonly List<string> externalParsedEntities = [];
 
     private readonly Dictionary<string, bool> elementContent = [];
 
     /// <summary>Gets the unparsed entities declared, in the order of their declarations (the first of a name is binding).</summary>
     public IReadOnlyList<DtdUnparsedEntity> UnparsedEntities => this.unparsedEntities;
+
+    /// <summary>Gets the names of the external parsed entities (<c>ENTITY</c> with a system identifier and without <c>NDATA</c>).</summary>
+    public IReadOnlyList<string> ExternalParsedEntities => this.externalParsedEntities;
 
     /// <summary>Gets a value indicating whether no ID, IDREF or IDREFS attribute is declared.</summary>
     public bool IsEmpty => this.kinds.Count == 0;
@@ -251,6 +255,10 @@ public sealed class DtdAttributeTypes
         if (next + 1 < tokens.Count && tokens[next] == "NDATA")
         {
             this.unparsedEntities.Add(new DtdUnparsedEntity(name, Resolve(systemId, baseUri), publicId));
+        }
+        else
+        {
+            this.externalParsedEntities.Add(name);
         }
     }
 
