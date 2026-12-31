@@ -390,6 +390,47 @@ public sealed class XdmStreamReaderTest
         var refused = Bytes("<?xml version='1.1'?><a/>");
         Assert.ThrowsExactly<XdmStreamUnsupportedException>(() => XdmStreamReader.Open(refused));
         Assert.IsFalse(refused.CanRead);
+
+        // A refused stream left open is back where it started, so the parser reads it in full
+        foreach (var xml in new[] { "<?xml version='1.1'?><a/>", "<!DOCTYPE a [<!ENTITY e SYSTEM 'e.xml'>]><a>&e;</a>" })
+        {
+            var source = new MemoryStream();
+            source.Write("junk"u8);
+            source.Write(Encoding.UTF8.GetBytes(xml));
+            source.Position = 4;
+            Assert.ThrowsExactly<XdmStreamUnsupportedException>(() => XdmStreamReader.Open(source, null, false, null, false, leaveOpen: true), xml);
+            Assert.AreEqual(4, source.Position, xml);
+        }
+    }
+
+    [TestMethod]
+    public void TestDropAtTwoLevels()
+    {
+        // A record that lost a child and is then dropped itself takes its incomplete mark with it
+        using var reader = Open("<r><inv><line><amt>1</amt><q/></line></inv><inv/></r>");
+        IXdmNode? line = null;
+        XdmStreamReader.Event e;
+        while ((e = reader.Next()) != XdmStreamReader.Event.End)
+        {
+            if (e != XdmStreamReader.Event.Exit)
+                continue;
+            var name = reader.Node.Name!.LocalName;
+            if (name == "amt")
+            {
+                line = reader.Node.Parent;
+                reader.Drop(reader.Node);
+                Assert.IsTrue(reader.IsIncomplete(line));
+            }
+            else if (name == "inv")
+            {
+                reader.Drop(reader.Node);
+                Assert.IsTrue(reader.IsIncomplete(reader.Document.GetChildAtIndex(0)));
+            }
+        }
+
+        Assert.IsNotNull(line);
+        Assert.IsFalse(reader.IsIncomplete(line));
+        Assert.IsTrue(reader.IsIncomplete(reader.Document.GetChildAtIndex(0)));
     }
 
     [TestMethod]

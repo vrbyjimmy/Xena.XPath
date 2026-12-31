@@ -71,6 +71,9 @@ public sealed class XdmStreamReader : IDisposable
 
     // The nodes Drop took children from; bounded by the live spine
     private readonly HashSet<IXdmNode> incomplete = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether a node was dropped.</summary>
+    private bool dropped;
     private readonly Dictionary<(string Uri, string QName), XdmQName> names = [];
 
     private XdmStreamReader(XmlReader reader, Stream? ownedStream, string? systemId, bool readsExternalEntities, Func<XdmQName, bool>? stripWhitespace, bool recordLocations)
@@ -140,12 +143,28 @@ public sealed class XdmStreamReader : IDisposable
     /// <param name="recordLocations">Whether elements, comments and processing instructions keep their line and column.</param>
     /// <param name="leaveOpen">Whether the stream stays open when the reader is disposed.</param>
     /// <returns>The reader, before its first event.</returns>
-    /// <exception cref="XdmStreamUnsupportedException">The document is to be read in full instead.</exception>
+    /// <exception cref="XdmStreamUnsupportedException">The document is to be read in full instead; a seekable stream left open is back
+    /// at its position of the call, any other stream has to be opened again for that.</exception>
     /// <exception cref="XmlException">The document is not well-formed.</exception>
     public static XdmStreamReader Open(Stream stream, string? systemId, bool readsExternalEntities, Func<XdmQName, bool>? stripWhitespace, bool recordLocations, bool leaveOpen)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
+        // A refused document of a stream left open goes back to where it started, so the caller can read it in full from there
+        var start = leaveOpen && stream.CanSeek ? stream.Position : -1;
+        try
+        {
+            return OpenImpl(stream, systemId, readsExternalEntities, stripWhitespace, recordLocations, leaveOpen);
+        }
+        catch (XdmStreamUnsupportedException) when (start >= 0)
+        {
+            stream.Position = start;
+            throw;
+        }
+    }
+
+    private static XdmStreamReader OpenImpl(Stream stream, string? systemId, bool readsExternalEntities, Func<XdmQName, bool>? stripWhitespace, bool recordLocations, bool leaveOpen)
+    {
         Stream input;
         try
         {
@@ -649,8 +668,15 @@ public sealed class XdmStreamReader : IDisposable
 
         if (parent.DetachNumbered((XdmNode)node))
         {
+            this.dropped = true;
             this.incomplete.Add(parent);
-            this.incomplete.Remove(node);
+            // The incomplete nodes of the detached subtree go with it, else the set keeps it reachable
+            if (this.incomplete.Count > 1)
+            {
+                var start = node.Order;
+                var end = node.Kind == XdmNodeKind.Element ? node.EndOrder : start;
+                this.incomplete.RemoveWhere(n => n.Order >= start && n.Order <= end);
+            }
         }
     }
 
@@ -705,7 +731,7 @@ public sealed class XdmStreamReader : IDisposable
     /// <exception cref="XmlException">The document is not well-formed.</exception>
     public IXdmNode ReadAll()
     {
-        if (this.incomplete.Count != 0)
+        if (this.dropped)
         {
             throw new InvalidOperationException("Nodes were dropped already");
         }

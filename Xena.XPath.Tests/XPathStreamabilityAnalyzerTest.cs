@@ -218,6 +218,12 @@ public sealed class XPathStreamabilityAnalyzerTest
         AssertResult(analyzer.Analyze("f:check(..) = cbc:X", sc), StreamabilityVerdict.FreeRanging, StreamabilityConstruct.AxisStep, "parent::node()");
         analyzer.AddFunction(Check, StreamFunctionCategory.Unclassified, [nodes]);
         AssertResult(analyzer.Analyze("f:check(cbc:ID) = cbc:X", sc), StreamabilityVerdict.FreeRanging, StreamabilityConstruct.Function, "f:check#1");
+        // An ascent function climbs: navigation from its result is that of the ancestor axis
+        analyzer.AddFunction(Check, StreamFunctionCategory.Ascent, [nodes]);
+        AssertResult(analyzer.Analyze("f:check(.)/@id", sc), StreamabilityVerdict.Motionless, null, null);
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("f:check(.)/*", sc).Verdict);
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("f:check(.)/following::x", sc).Verdict);
+        Assert.AreEqual(StreamabilityVerdict.FreeRanging, analyzer.Analyze("string(f:check(.))", sc).Verdict);
     }
 
     [TestMethod]

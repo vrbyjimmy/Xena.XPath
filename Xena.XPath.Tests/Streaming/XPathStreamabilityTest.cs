@@ -348,6 +348,8 @@ public sealed class XPathStreamabilityTest
         RunImpl(StridingImpl(), "self::x", Sm, "@a", Sm, "namespace::*", Sm, "..", Lm, "ancestor::x", Lm, "ancestor-or-self::x", Lm, "child::x", Sc, "descendant::x", Cc, "descendant-or-self::node()", Cc, "descendant::text()", Sc, "descendant::comment()", Sc, "descendant::processing-instruction()", Sc, "following-sibling::x", Rf, "preceding-sibling::x", Rf, "following::x", Rf,
                     // The numeric, focus-free predicate clause
                     "descendant::section[1]", Sc, "descendant::section[$i + 1]", Sc, "descendant::section[count($x)]", Sc, "descendant::section[-1]", Sc, "descendant::section[1 to 2]", Sc, "descendant::section[position()]", Cc, "descendant::section[b]", Rf, "descendant::section[@a]", Cc,
+                    // ... only where the other predicates are motionless
+                    "descendant::section[following::x][1]", Rf, "descendant::section[1][preceding::q]", Rf, "descendant::section[string(.) = 'x'][1]", Rf, "descendant::section[@a][1]", Sc,
                     // Predicates must be motionless
                     "*[@a = 1]", Sc, "*[b]", Rf, "*[1]", Sc, "@a[. = 'x']", Sm, "text()[. = 'x']", Sc,
                     // Section 19.8.8.8: climbing, then downwards
@@ -468,8 +470,9 @@ public sealed class XPathStreamabilityTest
                     "f:inspect(.)", Gm, "f:inspect(a)", Gc,
                     // Section 19.8.5.4: the call has the posture and sweep of its argument
                     "f:filter(a)", Sc, "f:filter(@a)", Sm,
-                    // Section 19.8.5.7
-                    "f:asc(.)", Gm, "f:asc(a)", Rf, "f:asc(., 1)", Gm,
+                    // Section 19.8.5.7: the general rules give a grounded P0 for an inspected
+                    // operand, which would make the ancestors grounded; they are climbing
+                    "f:asc(.)", Lm, "f:asc(a)", Rf, "f:asc(., 1)", Lm, "f:asc(.)/@id", Sm, "f:asc(.)/*", Rf,
                     // Sections 19.8.5.5/.6
                     "f:shallow(., 1)", Sc, "f:deep(., 1)", Cc, "f:shallow(a, 1)", Sc, "f:shallow(a, string(b))", Rf, "f:shallow(descendant::a, 1)", Rf, "f:shallow(., b)", Sc, "f:shallow(., @b)", Sc, "f:shallow(copy-of(.), 1)", Gc, "f:shallow(., ..)", Rf, "f:attrs(.)", Sm, "f:shallow(@a, 1)", Sm,
                     // Partial applications of section 19.8.8.14

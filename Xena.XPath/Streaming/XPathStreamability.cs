@@ -1074,11 +1074,13 @@ break;
         bool selectsElements = IsStepSelectingElements(axis, test);
 
         // A numeric, focus-independent predicate on the descendant axis picks at
-        // most one node, so the result strides instead of crawling
+        // most one node, so the result strides instead of crawling - provided the
+        // other predicates are motionless (checked below)
+        var picksOne = false;
         if (cp == Posture.Striding && (axis == Axis.Descendant || axis == Axis.DescendantOrSelf))
             foreach (var predicate in step.Predicates)
                 if (IsNumericFocusFree(predicate))
-                    return new PostureSweep(Posture.Striding, Sweep.Consuming);
+                    picksOne = true;
 
         Posture posture;
         Sweep sweep;
@@ -1179,6 +1181,8 @@ break;
                 }
             }
         }
+        if (picksOne)
+            return new PostureSweep(Posture.Striding, Sweep.Consuming);
         return new PostureSweep(posture, sweep);
     }
 
@@ -1424,11 +1428,17 @@ break;
             case StreamFunctionCategory.Ascent:
             {
                 // Section 19.8.5.7: the call reports on ancestors, so it climbs -
-                // provided nothing it does moves the stream at all
+                // provided nothing it does moves the stream at all. The general rules give
+                // the sweep only: an inspected operand is always grounded there, so P0 of the
+                // spec would always be grounded and navigation from the ancestors would pass
+                // as motionless; the posture comes from the first argument itself
                 PostureSweep ps = ApplyGeneralRulesImpl(StylesheetOperands(sig, args, cp, env, StreamUsage.Inspection), false, env);
                 if (ps.Posture == Posture.Roaming || ps.Sweep != Sweep.Motionless)
                     return Rf;
-                if (ps.Posture == Posture.Grounded)
+                var first = ExprImpl(args[0], cp, env).Posture;
+                if (first == Posture.Roaming)
+                    return Rf;
+                if (first == Posture.Grounded)
                     return Gm;
                 return new PostureSweep(Posture.Climbing, Sweep.Motionless);
             }
