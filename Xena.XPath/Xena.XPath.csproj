@@ -11,7 +11,7 @@
     <AssemblyVersion>1.4.0.0</AssemblyVersion>
     <FileVersion>1.4.0.0</FileVersion>
     <Authors>Jakub Vrbata</Authors>
-    <Copyright>Copyright 2026 Jakub Vrbata. Port of phoxtrot, Copyright 2026 Philip Helger, and go-xslt, Copyright 2026 Tim Riep.</Copyright>
+    <Copyright>Copyright 2026-2027 Jakub Vrbata. Port of phoxtrot, Copyright 2026 Philip Helger, and go-xslt, Copyright 2026 Tim Riep.</Copyright>
     <Description>A native C# implementation of the W3C XPath 3.1 specification. Supports maps, arrays, arrow operators (=&gt;), inline and higher-order functions, JSON, and full function libraries, going far beyond .NET's built-in XPath 1.0 engine.</Description>
     <PackageTags>xpath;xpath3;xpath31;xpath-3.1;xml;xdm;xslt-patterns;schematron;json;query;dotnet</PackageTags>
     <PackageProjectUrl>https://github.com/vrbyjimmy/Xena.XPath</PackageProjectUrl>
